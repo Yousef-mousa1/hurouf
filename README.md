@@ -8,6 +8,8 @@ A calm animated tutor speaks, models, and coaches through six short lesson stage
 > locally**. Every mock lives behind a service function so it can be swapped for a real provider
 > without touching the UI.
 
+**Live demo:** https://hurouf-psi.vercel.app — **Repository:** https://github.com/Yousef-mousa1/hurouf
+
 ---
 
 ## Run it
