@@ -1,0 +1,321 @@
+@import url('https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --text-scale: 1;
+  --font-reading: 'Readex Pro', 'Tajawal', system-ui, sans-serif;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  font-size: calc(16px * var(--text-scale));
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-cream font-sans text-ink antialiased;
+  margin: 0;
+  background-image:
+    radial-gradient(58rem 42rem at 88% -8%, rgba(201, 225, 238, 0.55), transparent 62%),
+    radial-gradient(52rem 40rem at 4% 8%, rgba(213, 232, 203, 0.5), transparent 60%),
+    radial-gradient(48rem 36rem at 50% 110%, rgba(248, 217, 184, 0.38), transparent 65%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(214, 232, 203, 0.85);
+  color: #34443e;
+}
+
+/* Arabic reading comfort: generous word/line spacing, gentle letter spacing. */
+.reading-text {
+  font-family: var(--font-reading);
+  line-height: 2.15;
+  word-spacing: 0.14em;
+  letter-spacing: 0.008em;
+  text-align: right;
+}
+
+@layer components {
+  .soft-card {
+    @apply rounded-[2rem] border border-ink/[0.06] bg-paper/90 shadow-soft backdrop-blur-[2px];
+  }
+
+  .soft-panel {
+    @apply rounded-[2.5rem] border border-ink/[0.05] bg-paper/75 shadow-soft;
+  }
+
+  .touch {
+    @apply min-h-[72px] min-w-[72px];
+  }
+
+  .focus-ring {
+    @apply outline-none focus-visible:ring-4 focus-visible:ring-skyDeep/40 focus-visible:ring-offset-4 focus-visible:ring-offset-cream;
+  }
+
+  .icon-btn {
+    @apply focus-ring touch inline-flex items-center justify-center rounded-[1.7rem] border border-ink/[0.06] bg-paper/90 text-ink shadow-soft transition-all duration-500 ease-calm hover:-translate-y-0.5 hover:bg-paper hover:shadow-lift active:translate-y-0 active:scale-[0.97];
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .surface-grain {
+    background-image: radial-gradient(rgba(52, 68, 62, 0.045) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+}
+
+/* ---------------------------------- freeze motion --------------------------------- */
+.freeze-motion,
+.freeze-motion *,
+.freeze-motion *::before,
+.freeze-motion *::after {
+  animation: none !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------------------------------- character motion ------------------------------ */
+.character-idle {
+  animation: breathe 5.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+}
+
+.character-tail {
+  animation: tail 7s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 8% 90%;
+}
+
+.character-cape {
+  animation: cape 8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 60% 8%;
+}
+
+.character-wave {
+  animation: wave 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 20% 30%;
+}
+
+.character-blink {
+  animation: blink 7s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mouth-open {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.is-talking .mouth-open {
+  opacity: 1;
+  animation: talk 0.42s ease-in-out infinite alternate;
+}
+
+.is-talking .mouth-closed {
+  opacity: 0;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-4px) scaleY(1.012);
+  }
+}
+
+@keyframes tail {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes cape {
+  0%,
+  100% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  50% {
+    transform: rotate(2.5deg) skewX(-2deg);
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(4deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* ---------------------------------- gentle petals / sparkles ---------------------- */
+.float-slow {
+  animation: floatSlow 9s ease-in-out infinite;
+}
+.float-slower {
+  animation: floatSlow 13s ease-in-out infinite;
+}
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(4deg);
+  }
+}
+
+.pulse-soft {
+  animation: pulseSoft 3.6s ease-in-out infinite;
+}
+@keyframes pulseSoft {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.03);
+  }
+}
+
+/* ---------------------------------- range slider ---------------------------------- */
+input[type='range'].calm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  width: 100%;
+  height: 44px;
+  cursor: pointer;
+}
+input[type='range'].calm-range::-webkit-slider-runnable-track {
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f2e7d4, #c9e1ee);
+  border: 1px solid rgba(52, 68, 62, 0.08);
+}
+input[type='range'].calm-range::-moz-range-track {
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f2e7d4, #c9e1ee);
+  border: 1px solid rgba(52, 68, 62, 0.08);
+}
+input[type='range'].calm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -15px;
+  height: 48px;
+  width: 48px;
+  border-radius: 999px;
+  background: #fffbf2;
+  border: 3px solid #6d9e78;
+  box-shadow: 0 10px 24px -12px rgba(52, 68, 62, 0.5);
+}
+input[type='range'].calm-range::-moz-range-thumb {
+  height: 48px;
+  width: 48px;
+  border-radius: 999px;
+  background: #fffbf2;
+  border: 3px solid #6d9e78;
+  box-shadow: 0 10px 24px -12px rgba(52, 68, 62, 0.5);
+}
+
+/* ---------------------------------- tracing canvas -------------------------------- */
+.tracing-surface {
+  touch-action: none;
+}
+
+/* ---------------------------------- misc ------------------------------------------ */
+.star-pop {
+  animation: starPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-16deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* a soft highlighter sweep for the karaoke reader */
+.karaoke-word {
+  border-radius: 0.7rem;
+  transition:
+    background-color 0.45s ease,
+    color 0.45s ease,
+    opacity 0.45s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character-idle,
+  .character-tail,
+  .character-cape,
+  .character-wave,
+  .character-blink,
+  .float-slow,
+  .float-slower,
+  .pulse-soft,
+  .is-talking .mouth-open {
+    animation: none !important;
+  }
+}
