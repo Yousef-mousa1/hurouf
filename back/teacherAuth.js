@@ -71,6 +71,12 @@ export function createTeacherDatabase(env = process.env) {
         account_id UUID NOT NULL REFERENCES hurouf_student_accounts(id) ON DELETE CASCADE,
         expires_at TIMESTAMPTZ NOT NULL
       )`,
+      sql`CREATE TABLE IF NOT EXISTS hurouf_arrow_scores (
+        account_id UUID NOT NULL REFERENCES hurouf_student_accounts(id) ON DELETE CASCADE,
+        level SMALLINT NOT NULL CHECK (level >= 0),
+        points SMALLINT NOT NULL CHECK (points > 0),
+        PRIMARY KEY (account_id, level)
+      )`,
     ]).catch(error => {
       schema = undefined
       throw error

@@ -262,13 +262,13 @@ function Shell() {
     return (
       <div className={cn('relative min-h-[100svh]', !settings.motion && 'freeze-motion')}>
         <Login
-          initialStep={teacherEntry ? 'teacher-signup' : route.screen === 'teacher' ? 'teacher' : route.screen === 'exam' ? 'student-account' : 'role'}
+          initialStep={teacherEntry ? 'teacher-signup' : route.screen === 'teacher' ? 'teacher' : route.screen === 'exam' ? 'student-account' : route.screen === 'focus' ? 'student' : 'role'}
           onCancel={teacherEntry ? () => setTeacherEntry(false) : undefined}
           onTeacherReady={() => {
             setTeacherEntry(false)
             setScreen('teacher', route.screen === 'teacher' ? route.detail : undefined)
           }}
-          onStudentReady={() => setScreen('exam')}
+          onStudentReady={() => setScreen(route.screen === 'focus' ? 'focus' : 'exam')}
         />
       </div>
     )

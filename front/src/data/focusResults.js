@@ -12,6 +12,7 @@ const KEY = 'hurouf.focusGames.v1'
 const MAX = 120
 
 export const FOCUS_GAMES = {
+  arrowPaths: { ar: 'مسارات الأسهم', en: 'Arrow Paths' },
   arrows: { ar: 'ترتيب الأسهم', en: 'Arrow order' },
   find: { ar: 'دوّر على الحرف', en: 'Find the letter' },
   pairs: { ar: 'الأزواج', en: 'Memory pairs' },

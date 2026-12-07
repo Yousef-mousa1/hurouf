@@ -7,6 +7,8 @@ import { ProgressDots } from '../components/ui/Progress'
 import FindLetterGame from '../components/games/focus/FindLetterGame'
 import MemoryPairsGame from '../components/games/focus/MemoryPairsGame'
 import ListenTapGame from '../components/games/focus/ListenTapGame'
+import ArrowPathsChallenge from '../components/games/focus/ArrowPathsChallenge'
+import { useSession } from '../data/accounts'
 import { FOCUS_GAMES, createScore, saveFocusResult } from '../data/focusResults'
 import { pick, useI18n } from '../i18n/useI18n'
 
@@ -288,14 +290,16 @@ const HUB = [
   { id: 'find', Icon: Search, tone: 'bg-sun/45 text-sunDeep', hint: { ar: 'ابحث عن الحرف بين أشباهه', en: 'Spot the letter among lookalikes' } },
   { id: 'pairs', Icon: Layers, tone: 'bg-sky/50 text-skyDeep', hint: { ar: 'حرف وكلمة تبدأ به', en: 'A letter and a word that starts with it' } },
   { id: 'listen', Icon: Hand, tone: 'bg-peach/55 text-peachDeep', hint: { ar: 'اضغط عندما تسمع الحرف', en: 'Tap when you hear the letter' } },
+  { id: 'arrowPaths', Icon: ArrowUp, tone: 'bg-lilac/50 text-lilacDeep', hint: { ar: 'افتح طريق الأسهم واكتشف كلمة', en: 'Clear the paths to reveal a word' } },
   { id: 'arrows', Icon: ArrowLeft, tone: 'bg-mint/50 text-mintDeep', hint: { ar: 'رتّب الأسهم كما تراها', en: 'Repeat the arrows in order' } },
 ]
 
 /**
- * Focus games hub: four short, calm games (1–3 minutes each), no timers and no "wrong".
+ * Focus games hub: short, calm games (1–3 minutes each), no timers and no "wrong".
  * Each finished game saves counts only (accuracy, time, longest run) for the parent dashboard.
  */
 export default function Focus({ onBack }) {
+  const session = useSession()
   const { say, sfx, playMoment } = useApp()
   const { lang } = useI18n()
   const [game, setGame] = useState(null)
@@ -369,6 +373,12 @@ export default function Focus({ onBack }) {
               </span>
             </button>
           ))}
+        </main>
+      )}
+
+      {game === 'arrowPaths' && (
+        <main className="soft-panel mt-4 flex flex-1 justify-center p-3 sm:p-6">
+          <ArrowPathsChallenge key={session?.id} session={session} lang={lang} speak={speak} sfx={sfx} />
         </main>
       )}
 
