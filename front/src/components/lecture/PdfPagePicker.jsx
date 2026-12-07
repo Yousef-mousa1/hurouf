@@ -9,6 +9,8 @@ export default function PdfPagePicker({ file, lang, selectedSpeaker, onChoose })
   const [number, setNumber] = useState(1)
   const [page, setPage] = useState(null)
   const [problem, setProblem] = useState('')
+  const [openError, setOpenError] = useState(null)
+  const [openAttempt, setOpenAttempt] = useState(0)
   const [busy, setBusy] = useState(true)
   const [ocrProgress, setOcrProgress] = useState(null)
   const [request, setRequest] = useState({ revision: 0, forceOcr: false })
@@ -24,16 +26,16 @@ export default function PdfPagePicker({ file, lang, selectedSpeaker, onChoose })
       current = opened
       if (alive) setBook(opened)
       else void opened.close()
-    }).catch(() => {
+    }).catch(error => {
       if (!alive) return
-      setProblem(lang === 'ar' ? 'مش قادر أفتح الملف. اتأكد إنه PDF سليم ومش مقفول بكلمة سر.' : 'Could not open this PDF. Check that it is valid and not password protected.')
+      setOpenError(error?.name || 'UnknownError')
       setBusy(false)
     })
     return () => {
       alive = false
       if (current) void current.close().catch(() => {})
     }
-  }, [file, lang])
+  }, [file, openAttempt])
 
   useEffect(() => {
     if (!book) return
@@ -75,6 +77,11 @@ export default function PdfPagePicker({ file, lang, selectedSpeaker, onChoose })
   const ready = !busy && page?.number === number
   const editKey = `${number}:${ocrLanguage}`
   const editedText = edits[editKey] ?? page?.text ?? ''
+  const openMessage = openError === 'PasswordException'
+    ? L('الملف مقفول بكلمة سر. اختار نسخة مفتوحة منه.', 'This PDF requires a password. Choose an unlocked copy.')
+    : openError === 'InvalidPDFException' || openError === 'MissingPDFException'
+      ? L('الملف ناقص أو مش بصيغة PDF سليمة. جرّب تختار نسخة تانية.', 'This file is incomplete or is not a valid PDF. Choose another copy.')
+      : L('قارئ الـPDF ما قدرش يفتح الملف. جرّب تاني.', 'The PDF reader could not open the file. Try again.')
   return (
     <section className="soft-panel w-full max-w-3xl p-5" aria-labelledby="pdf-page-heading">
       <h1 id="pdf-page-heading" className="text-2xl font-bold text-ink">{L('اختار صفحة من الكتاب', 'Choose a page')}</h1>
@@ -116,11 +123,18 @@ export default function PdfPagePicker({ file, lang, selectedSpeaker, onChoose })
             {ocrProgress === null ? L('بنقرأ الصفحة…', 'Reading the page…')
               : L(`بنقرأ صورة الصفحة بـ OCR… ${ocrProgress}٪`, `Reading the scanned page with OCR… ${ocrProgress}%`)}
           </span>
-        ) : problem}
+        ) : openError ? openMessage : problem}
         {ready && !page.text && L('الـOCR ملقاش نص واضح. ممكن تكتبه من الصورة أو تجرّب صفحة تانية.', 'OCR found no clear text. You can type it from the image or try another page.')}
       </div>
-      {!busy && problem && book && (
-        <button type="button" onClick={() => reread(request.forceOcr)} className="focus-ring mt-2 rounded-xl bg-cream px-4 py-2 font-bold">
+      {!busy && ((problem && book) || (openError && !['PasswordException', 'InvalidPDFException', 'MissingPDFException'].includes(openError))) && (
+        <button type="button" onClick={() => {
+          if (book) reread(request.forceOcr)
+          else {
+            setOpenError(null)
+            setBusy(true)
+            setOpenAttempt(attempt => attempt + 1)
+          }
+        }} className="focus-ring mt-2 rounded-xl bg-cream px-4 py-2 font-bold">
           {L('جرّب تاني', 'Try again')}
         </button>
       )}

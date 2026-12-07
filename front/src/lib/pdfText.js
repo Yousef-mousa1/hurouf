@@ -4,18 +4,35 @@
  * extractPdfText(file)  → the text of a PDF (pdf.js, first `maxPages` pages), '' for a scanned PDF
  * fileToBase64(file)    → base64 for files that must be sent as they are (photos, scanned PDFs)
  */
-export async function extractPdfText(file, maxPages = 30) {
-  const pdfjs = await import('pdfjs-dist')
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+async function loadPdf(file) {
+  const [pdfjs, worker, buffer] = await Promise.all([
+    import('pdfjs-dist/legacy/build/pdf.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+    file.arrayBuffer(),
+  ])
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
-  const pages = []
-  for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {
-    const page = await doc.getPage(i)
-    const content = await page.getTextContent()
-    pages.push(content.items.map((item) => item.str).join(' '))
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false })
+  try {
+    return { pdfjs, task, doc: await task.promise }
+  } catch (error) {
+    await task.destroy().catch(() => {})
+    throw error
   }
-  return { text: pages.join('\n\n').replace(/[ \t]+/g, ' ').trim(), pages: doc.numPages }
+}
+
+export async function extractPdfText(file, maxPages = 30) {
+  const { task, doc } = await loadPdf(file)
+  try {
+    const pages = []
+    for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {
+      const page = await doc.getPage(i)
+      const content = await page.getTextContent()
+      pages.push(content.items.map((item) => item.str).join(' '))
+    }
+    return { text: pages.join('\n\n').replace(/[ \t]+/g, ' ').trim(), pages: doc.numPages }
+  } finally {
+    await task.destroy().catch(() => {})
+  }
 }
 
 export async function fileToBase64(file) {
@@ -49,17 +66,7 @@ function pageText(items, position) {
 
 /** Open a single document for page selection. Neither its bytes nor its preview leave the device. */
 export async function openPdfPages(file) {
-  const pdfjs = await import('pdfjs-dist')
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false })
-  let doc
-  try {
-    doc = await task.promise
-  } catch (error) {
-    await task.destroy().catch(() => {})
-    throw error
-  }
+  const { pdfjs, task, doc } = await loadPdf(file)
   const scannedPages = new Map()
   return {
     count: doc.numPages,
