@@ -35,8 +35,9 @@ export function findWakePhrase(transcript, names = []) {
     for (const name of aliases) {
       const parts = name.split(' ')
       const heard = words.slice(i, i + parts.length)
+      const adamWithVocative = name === 'ادم' && heard[0] === 'يادام'
       const joinedName = joinedVocative
-        && (heard[0] === 'يا' + parts[0] || heard[0] === 'يا' + parts[0].replace(/^ا/u, ''))
+        && (heard[0] === 'يا' + parts[0] || heard[0] === 'يا' + parts[0].replace(/^ا/u, '') || adamWithVocative)
       const matches = (heard[0] === parts[0] || joinedName)
         && parts.slice(1).every((part, index) => heard[index + 1] === part)
       if (!matches || (i > 0 && !greeting && !startsWithCall && !vocative && !joinedName)) continue
