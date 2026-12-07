@@ -105,7 +105,7 @@ function withSkinTone(image) {
   const faceHeight = faceBottom - best.minY + 1
   return {
     x: clampPct((((best.minX + best.maxX) / 2 + 0.5) / W) * 100, 5, 95),
-    y: clampPct(((best.minY + faceHeight * 0.76) / H) * 100, 5, 95),
+    y: clampPct(((best.minY + faceHeight * 0.64) / H) * 100, 5, 95),
     size: clampPct(((faceWidth * 0.42) / W) * 100, 5, 30),
   }
 }
