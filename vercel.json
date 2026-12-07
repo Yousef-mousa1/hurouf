@@ -6,6 +6,20 @@
   "buildCommand": "npm run build && node back/scripts/prepareBrowserSpeech.js",
   "headers": [
     {
+      "source": "/",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" }
+      ]
+    },
+    {
+      "source": "/mentor/",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" }
+      ]
+    },
+    {
       "source": "/:path*",
       "headers": [
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
