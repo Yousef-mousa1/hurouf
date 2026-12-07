@@ -70,6 +70,7 @@ function setLanguage(next) {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   for (const node of document.querySelectorAll('[data-i]')) node.textContent = labels()[node.dataset.i];
+  if (config.hostedTranscription) el('browser-consent').nextElementSibling.textContent = labels().hostedRecognition;
   for (const [id, key] of [['settings-open','settings'], ['restart','newChat']]) {
     el(id).setAttribute('aria-label', labels()[key]);
     el(id).title = labels()[key];
@@ -524,12 +525,12 @@ el('settings-form').addEventListener('submit', (event) => {
   setLanguage(lang);
 });
 el('start-talk').addEventListener('click', async () => {
-  if (!prefs.consent) { openSettings(); return; }
+  if (!prefs.consent || (config.hostedTranscription && !prefs.online)) { openSettings(); return; }
   if (armed) return;
   const setup = ++micSetup;
   const selected = lang;
   note(labels().micWait);
-  const useCapture = config.localTranscription || config.browserTranscription;
+  const useCapture = config.localTranscription || config.browserTranscription || config.hostedTranscription;
   const available = useCapture ? false : await detectLocal();
   if (setup !== micSetup || selected !== lang || !prefs.consent) return;
   localSpeech = available;

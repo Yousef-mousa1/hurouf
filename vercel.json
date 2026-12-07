@@ -4,6 +4,13 @@
   "outputDirectory": "dist",
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build && node back/scripts/prepareBrowserSpeech.js",
+  "functions": {
+    "api/hosted-speech.js": {
+      "includeFiles": "{dist/speech/models/**,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/**}",
+      "excludeFiles": "{node_modules/onnxruntime-node/bin/napi-v3/darwin/**,node_modules/onnxruntime-node/bin/napi-v3/win32/**,node_modules/onnxruntime-node/bin/napi-v3/linux/arm64/**,dist/mentor/**,dist/speech/runtime/**}",
+      "maxDuration": 40
+    }
+  },
   "headers": [
     {
       "source": "/",
@@ -37,6 +44,7 @@
   "rewrites": [
     { "source": "/mentor/api/config", "destination": "/api/mentor/config" },
     { "source": "/mentor/api/chat", "destination": "/api/mentor/chat" },
+    { "source": "/mentor/api/transcribe", "destination": "/api/hosted-speech" },
     { "source": "/mentor/api/voice", "destination": "/api/mentor/voice" },
     { "source": "/adam-lesson-voice", "destination": "/api/mentor/voice" },
     { "source": "/gemini-tts", "destination": "/api/gemini-tts" }

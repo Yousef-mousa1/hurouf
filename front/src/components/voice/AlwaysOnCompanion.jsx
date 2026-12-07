@@ -9,6 +9,7 @@ import { translate } from '../../i18n/strings'
 import { useI18n } from '../../i18n/useI18n'
 import { handleUtterance } from '../../../../ai/agents/orchestrator'
 import { createWakeListener, normalize, wakeWordSupported } from '../../services/wakeWord'
+import { transcriptionConfig } from '../../services/platformRecognition'
 import { cloneSpeech, isServerReady, playBlob, useAvatarServer } from '../../services/avatarServer'
 import { cn } from '../../lib/utils'
 import Character from '../art/Character'
@@ -85,6 +86,8 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   const [caption, setCaption] = useState('')
   const [decoding, setDecoding] = useState(false)
   const [errorCode, setErrorCode] = useState(null)
+  const [speechConfig, setSpeechConfig] = useState(null)
+  const [hostedConsent, setHostedConsent] = useState(() => sessionStorage.getItem('hurouf.hostedSpeechConsent') === '1')
   const captionTimer = useRef(null)
   const [faceClip, setFaceClip] = useState(null) // realistic talking video shown by the companion
   const [cloudSpeaking, setCloudSpeaking] = useState(false)
@@ -94,8 +97,22 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   const lastCharacter = useRef(settings.characterId)
   const handlersRef = useRef({})
 
-  const enabled = settings.wakeWord && settings.micEnabled
+  const needsHostedConsent = Boolean(speechConfig?.hostedTranscription && !hostedConsent && settings.micEnabled)
+  const enabled = Boolean(speechConfig && !needsHostedConsent && settings.wakeWord && settings.micEnabled)
   const hidden = HIDDEN_ON.includes(screen)
+
+  useEffect(() => {
+    let active = true
+    transcriptionConfig().then(config => { if (active) setSpeechConfig(config) })
+    return () => { active = false }
+  }, [])
+
+  const allowHostedMic = () => {
+    if (!settings.micEnabled) return
+    sessionStorage.setItem('hurouf.hostedSpeechConsent', '1')
+    setHostedConsent(true)
+    updateSettings({ wakeWord: true })
+  }
 
   // Every character answers to its own names: "هاي نورا" wakes Nora even when Sami is on screen.
   const nameToId = useMemo(() => {
@@ -322,7 +339,8 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
 
   const supported = wakeWordSupported()
   const status =
-    !supported ? t('companion.unsupported')
+    needsHostedConsent ? t('companion.hostedSpeechNotice')
+      : !supported ? t('companion.unsupported')
       : listenState === 'denied' ? t('companion.denied')
         : !enabled ? t('companion.off')
           : listenState === 'error' && errorCode === 'audio-capture' ? t('companion.noMic')
@@ -339,7 +357,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
 
   // Tapping the character is the same as calling its name (and turns listening back on).
   const talk = () => {
-    if (!supported) return
+    if (!supported || needsHostedConsent || !speechConfig) return
     if (!settings.wakeWord) updateSettings({ wakeWord: true })
     if (!settings.micEnabled) {
       say({ text: lang === 'en' ? 'The microphone is off. A parent can turn it on.' : 'الميكروفون مقفول. ولي الأمر يقدر يشغّله.', icons: ['lock', 'mic'] })
@@ -381,7 +399,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
         </button>
         <button
           type="button"
-          onClick={() => updateSettings({ wakeWord: !settings.wakeWord })}
+          onClick={() => { if (!needsHostedConsent) updateSettings({ wakeWord: !settings.wakeWord }) }}
           aria-label={settings.wakeWord ? t('companion.pause') : t('companion.resume')}
           aria-pressed={settings.wakeWord}
           className={cn(
@@ -400,6 +418,15 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
           </span>
         </button>
       </motion.div>
+
+      {needsHostedConsent && (
+        <div className="pointer-events-auto mb-3 max-w-60 rounded-[1.3rem] bg-paper px-3 py-2 text-xs text-inkSoft shadow-soft">
+          <p>{t('companion.hostedSpeechNotice')}</p>
+          <button type="button" className="focus-ring mt-1 min-h-10 rounded-full bg-teal/30 px-3 font-bold text-ink" onClick={allowHostedMic}>
+            {t('companion.enableHostedSpeech')}
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>
         {faceClip && (
@@ -428,7 +455,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {(
+        {!needsHostedConsent && (
           <motion.div
             key={phase + heard + listenState}
             initial={{ opacity: 0, y: 6 }}
@@ -437,7 +464,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
             className="pointer-events-auto mb-3 max-w-[15rem] rounded-[1.3rem] border border-ink/[0.06] bg-paper/95 px-3 py-2 text-xs font-semibold text-inkSoft shadow-soft"
             aria-hidden="true"
           >
-            <span className={cn('block', problem && 'text-coralDeep')}>{status}</span>
+              <span className={cn('block', problem && 'text-coralDeep')}>{status}</span>
             {live && !awake && phase === 'idle' && !caption && (
               <span className="mt-0.5 block text-[11px] font-medium text-inkFaint">{t('companion.tapHint')}</span>
             )}
