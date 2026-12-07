@@ -254,20 +254,33 @@ export async function makeLectureVideo(lecture, options = {}) {
   if (ctxAudio.state === 'suspended') await Promise.race([ctxAudio.resume().catch(() => {}), wait(800)])
   if (timedFace && ctxAudio.state !== 'running') throw new Error('adam-audio-clock')
   const engines = new Set()
+  let voiceIssue = null
+  let restrictedSlides = false
   for (const [li, lesson] of lessons.entries()) {
     if (signal?.aborted) throw new Error('cancelled')
     report((li / lessons.length) * 0.35, 'نجهّز الصوت…')
     const slides = scenes.filter((s) => s.kind === 'slide' && s.lessonIndex === li)
     if (timedFace) {
+      if (voiceIssue) break
       for (const scene of slides) {
         const line = scene.slide.text.trim().replace(/([^.!؟?])$/, '$1.')
         const ar = /\p{Script=Arabic}/u.test(line)
         const keyword = scene.slide.keyword
         const prompt = keyword ? (ar ? ` ركّز معايا على كلمة ${keyword}.` : ` Look at the word ${keyword}.`) : ''
-        const speech = await getMentorLessonSpeech(ctxAudio, line + prompt, ar ? 'ar' : 'en', signal, speaker.id)
-        Object.assign(scene, speech, { voiced: true, voiceSec: speech.buffer.duration / RATE })
+        try {
+          const speech = await getMentorLessonSpeech(ctxAudio, line + prompt, ar ? 'ar' : 'en', signal, speaker.id)
+          Object.assign(scene, speech, { voiced: true, voiceSec: speech.buffer.duration / RATE })
+          engines.add('elevenlabs')
+        } catch (error) {
+          if (signal?.aborted) throw error
+          if (error.message === 'mentor-content') {
+            restrictedSlides = true
+            continue
+          }
+          voiceIssue = error.message === 'mentor-quota' ? 'quota' : 'unavailable'
+          break
+        }
       }
-      engines.add('elevenlabs')
       continue
     }
     const text = slides.map((s) => s.slide.text.trim().replace(/([^.!؟?،:])$/, '$1.')).join(' ')
@@ -770,5 +783,8 @@ export async function makeLectureVideo(lecture, options = {}) {
   if (signal?.aborted) throw new Error('cancelled')
   const type = (recorder.mimeType || mime || 'video/webm').split(';')[0]
   report(1, 'جاهز')
-  return { blob: new Blob(chunks, { type }), mime: type, seconds: Math.round(total), voiced, slides: slideCount, engines: [...engines] }
+  return {
+    blob: new Blob(chunks, { type }), mime: type, seconds: Math.round(total), voiced, slides: slideCount,
+    engines: [...engines], voiceIssue: voiceIssue || (restrictedSlides ? 'content' : null),
+  }
 }

@@ -120,6 +120,13 @@ export default function LectureVideoPanel({ lecture, lang, autoStart = false, se
 
   const ext = (video?.mime || '').includes('mp4') ? 'mp4' : 'webm'
   const noVoice = video && video.voiced < video.slides
+  const voiceNote = video?.voiceIssue === 'quota'
+    ? L('حصة الصوت خلصت. تقدر تعيد عمل الفيديو لما الحصة تتجدد.', 'The voice quota is used up. You can remake the video after the quota resets.')
+    : video?.voiceIssue === 'unavailable'
+      ? L('صوت الشخصية مش متاح دلوقتي. تقدر تعيد عمل الفيديو لما يرجع الصوت.', 'The character’s voice is temporarily unavailable. You can remake the video once it returns.')
+      : video?.voiceIssue === 'content'
+        ? L('بعض النصوص ما اتبعتتش لخدمة الصوت.', 'Some text was omitted from voice generation.')
+        : null
 
   return (
     <section className="soft-panel flex flex-col gap-3 p-4">
@@ -156,7 +163,8 @@ export default function LectureVideoPanel({ lecture, lang, autoStart = false, se
             <p className="text-center text-xs text-inkSoft">
               {video.voiced
                 ? L(`بعض الشرائح بلا صوت بعد (${video.voiced} من ${video.slides} بصوت).`, `Some slides have no voice yet (${video.voiced} of ${video.slides} voiced).`)
-                : L('الفيديو بلا صوت بعد: الكلمات تضيء للقراءة. سيُضاف الصوت عندما يتوفر.', 'No voice yet: the words light up for reading. The voice comes when one is available.')}
+                : L('الفيديو اتعمل من غير صوت. الكلمات بتتنور عشان تقراها.', 'This video was made without voice. Words are highlighted as you read.')}
+              {voiceNote && <span className="mt-1 block">{voiceNote}</span>}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-center gap-3">

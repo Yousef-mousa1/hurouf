@@ -87,7 +87,12 @@ export async function fetchTimedMentorSpeech(text, lang, signal, speaker) {
     body: JSON.stringify({ text, lang, speaker, approved: true, timing: true }),
     signal,
   })
-  if (!response.ok) throw new Error('adam-voice')
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null)
+    if (detail?.error === 'quota_exceeded') throw new Error('mentor-quota')
+    if (response.status === 400 && detail?.error === 'Speech unavailable') throw new Error('mentor-content')
+    throw new Error('adam-voice')
+  }
   const { audio, alignment } = await response.json()
   if (!audio) throw new Error('mentor-voice')
   const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0))
