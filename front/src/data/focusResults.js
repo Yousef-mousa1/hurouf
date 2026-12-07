@@ -7,12 +7,13 @@
  *   summarizeFocus()        → per game: { plays, accuracy, bestStreak, avgSeconds, last }
  */
 import { getActiveStudent } from './students'
+import { CHALLENGES } from './focusChallenges'
 
 const KEY = 'hurouf.focusGames.v1'
 const MAX = 120
 
 export const FOCUS_GAMES = {
-  arrowPaths: { ar: 'مسارات الأسهم', en: 'Arrow Paths' },
+  ...Object.fromEntries(Object.entries(CHALLENGES).map(([id, { title: [ar, en] }]) => [id, { ar, en }])),
   arrows: { ar: 'ترتيب الأسهم', en: 'Arrow order' },
   find: { ar: 'دوّر على الحرف', en: 'Find the letter' },
   pairs: { ar: 'الأزواج', en: 'Memory pairs' },

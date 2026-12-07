@@ -77,6 +77,16 @@ export function createTeacherDatabase(env = process.env) {
         points SMALLINT NOT NULL CHECK (points > 0),
         PRIMARY KEY (account_id, level)
       )`,
+      sql`CREATE TABLE IF NOT EXISTS hurouf_focus_scores (
+        account_id UUID NOT NULL REFERENCES hurouf_student_accounts(id) ON DELETE CASCADE,
+        game TEXT NOT NULL,
+        level SMALLINT NOT NULL CHECK (level >= 0),
+        points SMALLINT NOT NULL CHECK (points > 0),
+        PRIMARY KEY (account_id, game, level)
+      )`,
+      sql`INSERT INTO hurouf_focus_scores (account_id, game, level, points)
+        SELECT account_id, 'arrowPaths', level, points FROM hurouf_arrow_scores
+        ON CONFLICT DO NOTHING`,
     ]).catch(error => {
       schema = undefined
       throw error

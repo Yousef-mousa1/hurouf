@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, LockKeyhole, RotateCcw, Trophy } from 'lucide-react'
-import { ARROW_LEVELS } from '../../../data/arrowPaths'
+import { CHALLENGES } from '../../../data/focusChallenges'
 import { saveFocusResult } from '../../../data/focusResults'
 import { pick } from '../../../i18n/useI18n'
 import { cn } from '../../../lib/utils'
 import ArrowPathsGame from './ArrowPathsGame'
+import PictureChallenges from './PictureChallenges'
+import RobotChallenge from './RobotChallenge'
 
-const api = '/api/arrow-leaderboard'
 const button = 'focus-ring flex min-h-[72px] items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold text-ink disabled:opacity-60'
 
 function readPractice(key) {
@@ -17,21 +18,23 @@ function readPractice(key) {
   }
 }
 
-async function loadScores(owner, payload, signal) {
-  const response = await fetch(api, payload ? {
+async function loadScores(game, owner, payload, signal) {
+  const response = await fetch(`/api/focus-leaderboard?game=${encodeURIComponent(game)}`, payload ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner, ...payload }), signal,
   } : { signal })
   if (!response.ok) throw new Error('leaderboard_unavailable')
   const data = await response.json()
-  if (data.owner !== owner) throw new Error('account_changed')
+  if (data.owner !== owner || data.game !== game) throw new Error('account_changed')
   return data
 }
 
-export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
+export default function FocusChallenge({ game, session, lang, speak, sfx }) {
   const L = (ar, en) => pick(lang, ar, en)
   const ranked = session?.role === 'student' && session.cloud
-  const key = `hurouf.arrowPaths.practice.${session?.id || 'guest'}`
+  const key = `hurouf.${game}.practice.${session?.id || 'guest'}`
+  const challenge = CHALLENGES[game]
+  const Game = game === 'arrowPaths' ? ArrowPathsGame : game === 'robot' ? RobotChallenge : PictureChallenges
   const [practice, setPractice] = useState(() => readPractice(key))
   const [standing, setStanding] = useState(null)
   const [boardError, setBoardError] = useState(false)
@@ -43,11 +46,11 @@ export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
   useEffect(() => {
     if (!ranked) return
     const controller = new AbortController()
-    loadScores(session.id, null, controller.signal)
+    loadScores(game, session.id, null, controller.signal)
       .then(setStanding)
       .catch(() => { if (!controller.signal.aborted) setBoardError(true) })
     return () => controller.abort()
-  }, [ranked, session?.id, refresh])
+  }, [game, ranked, session?.id, refresh])
 
   const best = ranked ? Object.fromEntries((standing?.best || []).map(item => [item.level, item.points])) : practice
   const openLevel = (index) => index === 0 || Boolean(best[index - 1])
@@ -62,7 +65,7 @@ export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
   async function saveRanked({ level, moves }) {
     setSaveStatus('saving')
     try {
-      setStanding(await loadScores(session.id, { level, moves }, AbortSignal.timeout(10000)))
+      setStanding(await loadScores(game, session.id, { level, moves }, AbortSignal.timeout(10000)))
       setBoardError(false)
       setSaveStatus('saved')
     } catch {
@@ -92,10 +95,10 @@ export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
             <span className="rounded-full bg-mint/35 px-3 py-2 text-sm font-bold text-ink">{L(`مجموعك: ${total} نقطة`, `Your total: ${total} points`)}</span>
           </div>
           <p className="mb-3 text-sm text-inkSoft">
-            {L('كل سهم يخرج يكسبك ١٠ نقاط. حافظ على نقاط المكافأة بتقليل المحاولات المسدودة والتلميحات.', 'Earn 10 points for every arrow you clear. Keep your bonus by avoiding blocked moves and using fewer hints.')}
+            {game === 'arrowPaths' ? L('كل سهم يخرج يكسبك ١٠ نقاط. حافظ على نقاط المكافأة بتقليل المحاولات المسدودة والتلميحات.', 'Earn 10 points for every arrow you clear. Keep your bonus by avoiding blocked moves and using fewer hints.') : L(...challenge.intro)}
           </p>
           <div className="grid gap-2 min-[370px]:grid-cols-2 sm:grid-cols-3">
-            {ARROW_LEVELS.map((_, index) => (
+            {challenge.levels.map((_, index) => (
               <button key={index} type="button" disabled={!openLevel(index) || (ranked && !standing)}
                 onClick={() => start(index)} className={cn(button, 'justify-between border border-ink/10 bg-paper text-start')}>
                 <span>
@@ -109,7 +112,7 @@ export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
         </section>
       )}
 
-      {level !== null && !result && <ArrowPathsGame key={level} level={level} lang={lang} speak={speak} sfx={sfx} onFinish={finish} />}
+      {level !== null && !result && <Game key={level} game={game} level={level} lang={lang} speak={speak} sfx={sfx} onFinish={finish} />}
 
       {result && (
         <section className="w-full rounded-3xl border border-ink/10 bg-paper p-4 text-center sm:p-6">
@@ -123,7 +126,7 @@ export default function ArrowPathsChallenge({ session, lang, speak, sfx }) {
           )}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {saveStatus === 'error' && <button type="button" onClick={() => saveRanked(result)} className={cn(button, 'bg-sun/45')}>{L('حاول الحفظ تاني', 'Retry save')}</button>}
-            {level < ARROW_LEVELS.length - 1 && openLevel(level + 1) && saveStatus !== 'saving' && saveStatus !== 'error' && (
+            {level < challenge.levels.length - 1 && openLevel(level + 1) && saveStatus !== 'saving' && saveStatus !== 'error' && (
               <button type="button" onClick={() => start(level + 1)} className={cn(button, 'bg-mint/45')}>{L('المستوى التالي', 'Next level')}</button>
             )}
             <button type="button" onClick={() => start(level)} disabled={saveStatus === 'saving' || saveStatus === 'error'} className={cn(button, 'bg-sky/40')}>

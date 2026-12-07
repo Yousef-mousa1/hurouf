@@ -8,7 +8,7 @@ import ocrAssetsPlugin from './back/scripts/ocrAssetsPlugin.js'
 import mentorPlugin from './back/scripts/mentorPlugin.js'
 import { createTeacherAuth } from './back/teacherAuth.js'
 import { createTeacherWorkspace } from './back/teacherWorkspace.js'
-import { createArrowLeaderboard } from './back/arrowLeaderboard.js'
+import { createFocusLeaderboard } from './back/focusLeaderboard.js'
 import { createStudentAuth } from './back/studentAuth.js'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
     server.middlewares.use('/api/teachers', createTeacherAuth(env))
     server.middlewares.use('/api/teacher-workspace', createTeacherWorkspace(env))
     server.middlewares.use('/api/student-accounts', createStudentAuth(env))
-    server.middlewares.use('/api/arrow-leaderboard', createArrowLeaderboard(env))
+    server.middlewares.use('/api/focus-leaderboard', createFocusLeaderboard(env))
   }
   return {
     root: frontRoot,
