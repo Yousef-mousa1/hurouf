@@ -19,7 +19,7 @@ const files = {
 
 const runtime = resolve(output, 'runtime')
 await mkdir(runtime, { recursive: true })
-await Promise.all(['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map(file =>
+await Promise.all(['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(file =>
   cp(resolve(root, 'node_modules/onnxruntime-web/dist', file), resolve(runtime, file)),
 ))
 

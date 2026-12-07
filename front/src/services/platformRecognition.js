@@ -38,7 +38,8 @@ export class PlatformRecognition {
       this.onpreparing?.()
       try {
         await prepareBrowserSpeech()
-      } catch {
+      } catch (error) {
+        console.warn('[companion] Speech setup failed:', error.message)
         this.fail('local-transcription')
         return
       }
