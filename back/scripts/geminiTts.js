@@ -35,6 +35,7 @@ let working = null // { model, shape }
 const skip = new Set()
 let coolUntil = 0 // per-minute limit: everything waits
 const spentUntil = new Map() // per-day limit of one model: that model rests, the next one is tried
+const narratorSpentUntil = new Map() // The Interactions API can have a different quota from generateContent.
 
 const normalize = (text) => String(text || '').replace(/\s+/g, ' ').trim()
 
@@ -138,7 +139,8 @@ async function translateNarration(key, text, lang) {
 
 async function synthesize(key, text, lang, narrator) {
   const now = Date.now()
-  const usable = (m) => !skip.has(m) && !((spentUntil.get(m) || 0) > now)
+  const limits = narrator ? narratorSpentUntil : spentUntil
+  const usable = (m) => (narrator || !skip.has(m)) && !((limits.get(m) || 0) > now)
   const tries = (narrator ? [
     'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts',
   ].filter(usable).map(model => ({ model, shape: 'interactions' })) : [
@@ -149,7 +151,7 @@ async function synthesize(key, text, lang, narrator) {
     ]),
   ]).filter((t, i, all) => all.findIndex((o) => o.model === t.model && o.shape === t.shape) === i)
   for (const t of tries) {
-    if ((spentUntil.get(t.model) || 0) > Date.now()) continue
+    if ((limits.get(t.model) || 0) > Date.now()) continue
     try {
       const { status, json, wav } = await SHAPES[t.shape](t.model, key, text, lang, narrator)
       if (wav?.length > 1000) {
@@ -165,15 +167,15 @@ async function synthesize(key, text, lang, narrator) {
         const quota = details.find((d) => String(d['@type']).includes('QuotaFailure'))?.violations?.[0]
         const seconds = Number.parseFloat(retry) || 60
         lastError = `${t.model}: 429 ${quota?.quotaId || ''} limit ${quota?.quotaValue || '?'}; retry in ${Math.round(seconds)}s`
-        if (/PerDay/i.test(quota?.quotaId || '') || (narrator && !quota)) {
-          spentUntil.set(t.model, Date.now() + seconds * 1000)
-          if (working?.model === t.model) working = null
+        if (narrator || /PerDay/i.test(quota?.quotaId || '')) {
+          limits.set(t.model, Date.now() + seconds * 1000)
+          if (!narrator && working?.model === t.model) working = null
           continue
         }
         coolUntil = Date.now() + seconds * 1000
         return null
       }
-      if (working) working = null
+      if (!narrator && working) working = null
       if (status === 404 && t.shape === 'interactions') skip.add(t.model)
     } catch (error) {
       lastError = `${t.model}/${t.shape}: ${error.name === 'AbortError' ? 'timeout' : error.message}`
@@ -225,7 +227,7 @@ export function geminiTtsMiddleware(key) {
     // so the small free daily quota is kept for lecture videos.
     if (!wav && body.cacheOnly) return json(404, { error: 'not cached' })
     if (!wav) {
-      if (Date.now() < coolUntil) return json(503, { error: 'cooling down', retryInMs: coolUntil - Date.now() })
+      if (!narrator && Date.now() < coolUntil) return json(503, { error: 'cooling down', retryInMs: coolUntil - Date.now() })
       try {
         const transcript = narrator ? await translateNarration(key, text, lang) : text
         wav = await synthesize(key, transcript, lang, narrator)

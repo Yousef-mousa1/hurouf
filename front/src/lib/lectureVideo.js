@@ -225,16 +225,17 @@ function buildScenes(lecture, lessons, fun) {
 }
 
 function nearbyPause(samples, expected, radius, min, max) {
-  const first = Math.max(min, expected - radius)
-  const last = Math.min(max, expected + radius)
-  let best = Math.max(first, Math.min(expected, last))
+  const center = Math.min(max, Math.max(min, expected))
+  const first = Math.max(min, center - radius)
+  const last = Math.min(max, center + radius)
+  let best = center
   let score = Infinity
   for (let at = first; at <= last; at += 128) {
     let energy = 0
     for (let i = Math.max(0, at - 192); i < Math.min(samples.length, at + 192); i += 8) {
       energy += Math.abs(samples[i])
     }
-    const cost = energy + Math.abs(at - expected) / radius * 0.3
+    const cost = energy + Math.abs(at - center) / radius * 0.3
     if (cost >= score) continue
     score = cost
     best = at
