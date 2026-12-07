@@ -183,7 +183,8 @@ export function createMentor(env = process.env) {
         if (localTranscription) getSpeechWorker();
         return json(res, {
           localAi: Boolean(localModel), localTranscription,
-          browserTranscription: Boolean(env.VERCEL || env.BROWSER_SPEECH === '1'),
+          hostedTranscription: Boolean(env.VERCEL),
+          browserTranscription: env.BROWSER_SPEECH === '1',
           enableVoice: env.HUROUF_ENABLE_VOICE === '1',
           voices: {ar: Boolean(voiceKey && voices.ar), en: Boolean(voiceKey && voices.en)},
         });

@@ -8,7 +8,7 @@ export function localMicSupported() {
 }
 
 let localAvailability
-function transcriptionConfig() {
+export function transcriptionConfig() {
   if (!localMicSupported()) return Promise.resolve({})
   localAvailability ||= fetch('/mentor/api/config', { signal: AbortSignal.timeout(3500) })
     .then(async (response) => response.ok ? response.json() : {})
@@ -27,14 +27,15 @@ export class PlatformRecognition {
   }
 
   async connect() {
-    const { localTranscription, browserTranscription } = await transcriptionConfig()
-    if (!localTranscription && !browserTranscription) {
+    const { localTranscription, browserTranscription, hostedTranscription } = await transcriptionConfig()
+    if (!localTranscription && !browserTranscription && !hostedTranscription) {
       if (!this.stopped) this.startBrowser()
       return
     }
     if (this.stopped) return
-    this.multilingual = !localTranscription && browserTranscription
-    if (this.multilingual) {
+    const useBrowserModel = !localTranscription && !hostedTranscription && browserTranscription
+    this.multilingual = useBrowserModel || hostedTranscription
+    if (useBrowserModel) {
       this.onpreparing?.()
       try {
         await prepareBrowserSpeech()
@@ -49,7 +50,7 @@ export class PlatformRecognition {
       const microphone = await openLocalMic({
         worklet: '/mentor/mic-worklet.js',
         endpoint: '/mentor/api/transcribe',
-        transcribe: this.multilingual ? transcribeInBrowser : undefined,
+        transcribe: useBrowserModel ? transcribeInBrowser : undefined,
       })
       if (this.stopped) {
         microphone.close()
