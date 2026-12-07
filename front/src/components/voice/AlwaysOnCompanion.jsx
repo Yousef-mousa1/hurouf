@@ -107,10 +107,11 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.characterId, avatarName, customCharacters])
   const names = useMemo(() => [...nameToId.keys()], [nameToId])
-  // Listen in the interface language first, with the second language available for calls.
+  // Prefer the selected tutor's practice language, regardless of the interface language.
+  const practiceLanguage = getCharacter(settings.characterId).fixedLang || lang
   const speechLangs = useMemo(() => {
-    return lang === 'en' ? ['en-US', 'ar-EG'] : ['ar-EG', 'en-US']
-  }, [lang])
+    return practiceLanguage === 'en' ? ['en-US', 'ar-EG'] : ['ar-EG', 'en-US']
+  }, [practiceLanguage])
   const calledRef = useRef(null) // the character just called by name, before the settings update lands
   const wakeLangRef = useRef(null)
 

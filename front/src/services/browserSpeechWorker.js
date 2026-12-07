@@ -7,7 +7,7 @@ env.backends.onnx.wasm.wasmPaths = '/speech/runtime/'
 env.backends.onnx.wasm.numThreads = 1
 
 let recognizer
-self.onmessage = async ({ data: { id, audio } }) => {
+self.onmessage = async ({ data: { id, audio, language } }) => {
   try {
     recognizer ||= pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
       dtype: 'q8',
@@ -29,7 +29,7 @@ self.onmessage = async ({ data: { id, audio } }) => {
         for (let j = start; j < end; j++) sum += samples[j]
         pcm[i] = sum / ((end - start) * 32768)
       }
-      const result = await transcribe(pcm, { task: 'transcribe', max_new_tokens: 48 })
+      const result = await transcribe(pcm, { language, task: 'transcribe', max_new_tokens: 48 })
       text = result.text.trim()
     }
     self.postMessage({ id, text })

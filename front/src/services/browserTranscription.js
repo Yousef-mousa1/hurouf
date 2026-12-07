@@ -15,7 +15,7 @@ function getWorker() {
   return worker
 }
 
-function request(audio, signal) {
+function request(audio, language, signal) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted()
     const activeWorker = getWorker()
@@ -31,7 +31,7 @@ function request(audio, signal) {
     function abort() { finish('Speech recognition cancelled') }
     pending.set(id, finish)
     signal?.addEventListener('abort', abort, { once: true })
-    activeWorker.postMessage({ id, audio }, audio ? [audio] : [])
+    activeWorker.postMessage({ id, audio, language }, audio ? [audio] : [])
   })
 }
 
@@ -43,6 +43,6 @@ export function prepareBrowserSpeech() {
   return preparation
 }
 
-export function transcribeInBrowser(audio, _language, signal) {
-  return request(audio, signal)
+export function transcribeInBrowser(audio, language, signal) {
+  return request(audio, language, signal)
 }
