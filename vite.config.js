@@ -1,11 +1,28 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
+import agentPlugin from './back/scripts/agentPlugin.js'
+import chatterboxPlugin from './back/scripts/chatterboxPlugin.js'
+import elevenlabsPlugin from './back/scripts/elevenlabsPlugin.js'
+import ocrAssetsPlugin from './back/scripts/ocrAssetsPlugin.js'
+import mentorPlugin from './back/scripts/mentorPlugin.js'
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    port: 5173,
-    host: true,
-  },
+const projectRoot = fileURLToPath(new URL('.', import.meta.url))
+const frontRoot = fileURLToPath(new URL('./front/', import.meta.url))
+const outDir = fileURLToPath(new URL('./dist/', import.meta.url))
+export default defineConfig(({ mode }) => {
+  // Load every variable from .env / .env.local (not only VITE_*). These stay on the dev
+  // server; only VITE_* variables are ever sent to the browser.
+  const env = loadEnv(mode, projectRoot, '')
+  return {
+    root: frontRoot,
+    envDir: projectRoot,
+    build: { outDir, emptyOutDir: true },
+    server: {
+      port: 5173,
+      host: true,
+      fs: { allow: [projectRoot] },
+    },
+    plugins: [react(), mentorPlugin(env), ocrAssetsPlugin(), elevenlabsPlugin(env), chatterboxPlugin(), agentPlugin(env)],
+  }
 })

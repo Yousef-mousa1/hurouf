@@ -1,0 +1,322 @@
+import { useCallback, useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
+import { AppProvider, useApp } from './context/AppContext'
+import Onboarding from './screens/Onboarding'
+import HomeScreen from './screens/Home'
+import Lesson from './screens/Lesson'
+import Upload from './screens/Upload'
+import AvatarStudio from './screens/AvatarStudio'
+import AvatarLive from './screens/AvatarLive'
+import ExamAdmin from './screens/ExamAdmin'
+import Teacher from './screens/Teacher'
+import Exam from './screens/Exam'
+import Writing from './screens/Writing'
+import Focus from './screens/Focus'
+import Break from './screens/Break'
+import Dashboard from './screens/Dashboard'
+import SettingsSheet from './components/ui/SettingsSheet'
+import ParentGate from './components/perception/ParentGate'
+import AlwaysOnCompanion from './components/voice/AlwaysOnCompanion'
+import CharacterRegistrySync from './components/characters/CharacterRegistrySync'
+import Login from './screens/Login'
+import TeacherOnly from './components/auth/TeacherOnly'
+import { logOut, migrateAccounts, useSession } from './data/accounts'
+import { useDocumentLanguage } from './i18n/useI18n'
+import { cn } from './lib/utils'
+
+const EASE = [0.22, 1, 0.36, 1]
+
+// Pages only a logged-in teacher may open. A student who reaches one sees a gentle note.
+const TEACHER_ONLY = new Set(['teacher', 'examAdmin', 'dashboard'])
+
+// The data on the device before log in existed belongs to a first student profile.
+migrateAccounts()
+
+function Shell() {
+  const { settings, theme, updateSettings, stopSpeaking, nextLesson } = useApp()
+  useDocumentLanguage()
+  const [screen, setScreen] = useState(settings.onboarded ? 'home' : 'onboarding')
+  const [lessonId, setLessonId] = useState(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [gateOpen, setGateOpen] = useState(false)
+  const [lastLesson, setLastLesson] = useState(null)
+  const session = useSession()
+  const teacher = session?.role === 'teacher'
+
+  const signOut = useCallback(() => {
+    stopSpeaking()
+    setSettingsOpen(false)
+    logOut()
+    setScreen('home')
+  }, [stopSpeaking])
+
+  useEffect(() => {
+    if (!settings.onboarded && screen !== 'onboarding') setScreen('onboarding')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.onboarded])
+
+  const openLesson = useCallback((id) => {
+    stopSpeaking()
+    setLessonId(id)
+    setLastLesson(id)
+    setScreen('lesson')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [stopSpeaking])
+
+  const goHome = useCallback(() => {
+    stopSpeaking()
+    setScreen('home')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [stopSpeaking])
+
+  const openParent = useCallback(() => {
+    stopSpeaking()
+    // A logged-in teacher goes straight in; anyone else gets the press-and-hold gate's place: the note.
+    if (session?.role === 'teacher') {
+      setScreen('dashboard')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } else if (session?.role === 'student') setScreen('dashboard')
+    else setGateOpen(true)
+  }, [stopSpeaking, session?.role])
+
+  const screens = {
+    onboarding: (
+      <Onboarding
+        onDone={() => {
+          updateSettings({ onboarded: true })
+          setScreen('home')
+        }}
+      />
+    ),
+    home: (
+      <HomeScreen
+        onOpenLesson={openLesson}
+        onUpload={() => {
+          stopSpeaking()
+          setScreen('upload')
+        }}
+        onAvatar={() => {
+          stopSpeaking()
+          setScreen('avatar')
+        }}
+        onRealAvatar={() => {
+          stopSpeaking()
+          setScreen('avatarLive')
+        }}
+        onExam={() => {
+          stopSpeaking()
+          setScreen('exam')
+        }}
+        onWriting={() => {
+          stopSpeaking()
+          setScreen('writing')
+        }}
+        onFocus={() => {
+          stopSpeaking()
+          setScreen('focus')
+        }}
+        onBreak={() => {
+          stopSpeaking()
+          setScreen('break')
+        }}
+        onParent={openParent}
+        onTeacher={() => {
+          stopSpeaking()
+          setScreen('teacher')
+        }}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onLogOut={signOut}
+        session={session}
+      />
+    ),
+    upload: (
+      <Upload
+        onBack={goHome}
+        onOpenLesson={(id) => {
+          setLastLesson(id)
+          openLesson(id)
+        }}
+      />
+    ),
+    avatar: (
+      <AvatarStudio
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    teacher: (
+      <Teacher
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+        }}
+      />
+    ),
+    examAdmin: (
+      <ExamAdmin
+        onBack={() => {
+          stopSpeaking()
+          setScreen('dashboard')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    avatarLive: (
+      <AvatarLive
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    exam: (
+      <Exam
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    writing: (
+      <Writing
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    focus: (
+      <Focus
+        onBack={() => {
+          stopSpeaking()
+          setScreen('home')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    ),
+    lesson: (
+      <Lesson
+        lessonId={lessonId}
+        onBack={goHome}
+        onHome={goHome}
+        onBreak={() => {
+          stopSpeaking()
+          setScreen('break')
+        }}
+        onParent={openParent}
+      />
+    ),
+    break: (
+      <Break
+        onHome={goHome}
+        onBackLesson={() => {
+          if (lastLesson) openLesson(lastLesson)
+          else goHome()
+        }}
+      />
+    ),
+    teacherOnly: <TeacherOnly onBack={goHome} />,
+    dashboard: (
+      <Dashboard
+        onBack={goHome}
+        onOpenUpload={() => {
+          setScreen('upload')
+        }}
+        onOpenExamAdmin={() => {
+          stopSpeaking()
+          setScreen('examAdmin')
+        }}
+        onOpenLesson={(id) => {
+          if (!id) return
+          openLesson(id)
+        }}
+      />
+    ),
+  }
+
+  // Nobody logged in: the log in screen comes first (before the first-time setup).
+  if (!session) {
+    return (
+      <div className={cn('relative min-h-[100svh]', !settings.motion && 'freeze-motion')}>
+        <Login />
+      </div>
+    )
+  }
+
+  const shown = TEACHER_ONLY.has(screen) && !teacher ? 'teacherOnly' : screen
+
+  return (
+    <div
+      className={cn('relative min-h-[100svh]', !settings.motion && 'freeze-motion')}
+      style={{
+        backgroundImage: `radial-gradient(52rem 38rem at 88% -12%, ${theme.auraA}77, transparent 60%), radial-gradient(46rem 34rem at 2% 12%, ${theme.auraB}66, transparent 58%), radial-gradient(44rem 30rem at 55% 108%, ${theme.auraC}55, transparent 62%)`,
+      }}
+    >
+      <motion.div
+        key={shown}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: EASE }}
+        className="min-h-[100svh]"
+      >
+        {screens[shown] || screens.home}
+      </motion.div>
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onAvatar={() => {
+          stopSpeaking()
+          setScreen('avatar')
+        }}
+        onParent={() => {
+          setSettingsOpen(false)
+          openParent()
+        }}
+        session={session}
+        onLogOut={signOut}
+      />
+
+      <CharacterRegistrySync />
+      {settings.onboarded && (
+        <AlwaysOnCompanion
+          screen={screen}
+          onNavigate={(target) => {
+            if (target === 'lesson') {
+              const id = nextLesson?.node?.lessonId || lastLesson
+              if (id) openLesson(id)
+              return
+            }
+            stopSpeaking()
+            setScreen(target)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
+        />
+      )}
+
+      <ParentGate
+        open={gateOpen}
+        onClose={() => setGateOpen(false)}
+        onUnlock={() => {
+          setGateOpen(false)
+          setScreen('dashboard')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Shell />
+    </AppProvider>
+  )
+}

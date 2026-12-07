@@ -4,9 +4,8 @@ An Arabic-first, tablet-first learning prototype for children (5–12) with dysl
 A calm animated tutor speaks, models, and coaches through six short lesson stages — with no
 "wrong" messages, huge touch targets, and an adult dashboard that explains every agent decision.
 
-> Prototype status: all AI, speech, PDF parsing, illustrations, and camera signals are **mocked
-> locally**. Every mock lives behind a service function so it can be swapped for a real provider
-> without touching the UI.
+> Prototype status: the book upload reads real PDF pages and uses the local mentor service
+> for narrated videos. Some exercises and camera signals still use simulated data.
 
 **Live demo:** https://hurouf-psi.vercel.app — **Repository:** https://github.com/Yousef-mousa1/hurouf
 
@@ -15,16 +14,28 @@ A calm animated tutor speaks, models, and coaches through six short lesson stage
 ## Run it
 
 ```bash
-npm install
+npm ci
 npm run dev       # http://localhost:5173
 npm run build     # production bundle in dist/
 npm run preview   # preview the production build
 ```
 
-Requirements: Node 18+, a modern browser. The UI is RTL Arabic and designed for tablets in
-landscape, but it adapts down to phones and up to desktop.
+The handoff was tested with Node 24 and Chrome on macOS. The UI is RTL Arabic and designed
+for tablets in landscape, with layouts for phones and desktops.
 
 Optional `.env.local`:
+
+```bash
+# The companion's brain (server side only, never sent to the browser).
+# Without it the companion still works with offline rules.
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Character pictures for the Blender and Kenney buddies go in `front/public/characters/` (see the
+README there). The [Arabic handoff report](docs/تقرير%20تسليم%20حروف.docx) covers the final
+voice, lip-sync and microphone checks. Build notes are in `docs/BUILD_LOG.md`.
+
+Older optional setting:
 
 ```bash
 VITE_API_BASE_URL=http://localhost:8000
@@ -34,13 +45,71 @@ When set, `SERVICE_CONFIG.useMock` becomes `false`; the mock services stay intac
 
 ---
 
+### Local voice mentor
+
+Run `npm run dev` from this folder. Vite serves the platform, Adam and Noura's mentor at
+[http://localhost:5173/mentor/](http://localhost:5173/mentor/), the comparison videos, and the
+lesson voice endpoint. The character picker links to the selected mentor. Adam retains
+Roger's voice and Noura retains Jessica's voice across narration, companion replies and
+new lesson videos, even when the text language changes. Both characters use the returned
+speech timing to animate the mouth in sync with playback. The same routes are available
+under `npm run preview` after building. For the full demo, use one of these local servers.
+
+The mentor's backend is in `back/`, its interface and media are in `front/mentor/`,
+and its speech worker and comparison tools are in `ai/`.
+Copy `.env.example` to the app's root `.env.local` and set
+`MENTOR_ELEVENLABS_API_KEY` to your own ElevenLabs key. The mentor prefers this key and
+can also use `ELEVENLABS_API_KEY`. Keep the real keys in the local file. Ollama is
+optional. Without it, the standalone mentor uses its built-in lesson responses.
+
+Open **From your book**, upload a PDF, preview a page, and create a lesson. The PDF
+stays in the browser. The local mentor
+sends the narration text to ElevenLabs using its configured voices, and the browser
+records the video and saves it with the lesson on this device.
+
+### Microphone and follow-up
+
+Open the platform in Chrome on localhost, select a character, click **Resume listening**
+(**شغّل الاستماع**) and allow microphone access. For Adam, say «يا آدم، اقرأ كلمة باب».
+For Noura, say “Hey Noura, read the word door” or «نورا، يلا نلعب». Say the name
+with each new request. Saying just the name or tapping the companion opens a
+30-second window for one question. Listening pauses while the character speaks.
+
+To use local transcription on a fresh checkout, create the Whisper environment before
+starting Vite. Run these commands from the project root with Python 3.11:
+
+```bash
+python3.11 -m venv ai/.local/speech-env
+ai/.local/speech-env/bin/python -m pip install \
+  'numpy==1.26.4' 'scipy==1.17.1' 'torch==2.2.2' 'transformers==4.46.3'
+ai/.local/speech-env/bin/python - <<'PY'
+from huggingface_hub import snapshot_download
+
+models = [
+    ("openai/whisper-tiny", "whisper", None),
+    ("openai/whisper-base", "whisper-base", None),
+    ("xlpy/whisper-small-egyptian", "whisper-egyptian", "01bf9c968148ee87ec376f8e3d7367ca4b8c5481"),
+]
+for repo, folder, revision in models:
+    snapshot_download(
+        repo_id=repo, revision=revision, local_dir=f"ai/.local/{folder}",
+        allow_patterns=["*.json", "merges.txt", "model.safetensors"],
+    )
+PY
+```
+
+The tiny model enables the local worker. Base improves English recognition and the
+Egyptian model is used for Arabic when installed. The setup downloads about 1.4 GB.
+Check `/mentor/api/config` for `localTranscription: true`. Without a local setup, the
+platform can use the browser's speech recognition when available.
+
 ## What is in the prototype
 
 ### Child journey
 1. **Onboarding** — pick a tutor character, pastel theme, text size, and reading mode.
 2. **Home / journey map** — one big "next lesson" card, visual path, upload entry, calm break.
-3. **Upload** — drop a PDF (or try the demo file); a mock analyzer streams progress and returns a
-   plan: illustrations, slow audio, simplified sentences, syllable splits.
+3. **Upload** — pick a page from a PDF or try the included two-page example. The platform turns
+   the selected page into reading slides and a narrated video with Adam.
 4. **Lesson** — six reusable stages plus three letter games.
 5. **Break** — breathing pacer and a tap-the-clouds mini activity.
 6. **Parent / teacher dashboard** — progress, learner profile, Perception summary, agent contract,
@@ -77,8 +146,16 @@ Outside lessons and the adult area, the child surface is icon/illustration-first
 
 ## Architecture
 
+| Folder | Responsibility |
+| --- | --- |
+| `front/` | React, lessons, avatar rendering, and the standalone mentor interface and media |
+| `back/` | Same-origin voice, chat, transcription and OCR routes, plus provider integrations |
+| `ai/` | Companion intent routing, Whisper worker, avatar workers, and Colab and Kaggle notebooks |
+
+The root npm commands start the interface and its local API together. Run `npm test` to check how the companion activates.
+
 ```
-src/
+front/src/
   App.jsx                 screen routing, theme aura, global settings + parent gate
   context/AppContext.jsx  single source of truth: settings, progress, decisions,
                           perception, speech/bubble, simulation, device toggles
@@ -228,13 +305,13 @@ every signal auditable in the log.
 
 ### Add a tutor character
 
-Edit `src/data/characters.js`: give the character a name, palette, `voice: { rate, pitch, lang }`,
-personality lines, and a `kind` used by `src/components/art/Character.jsx`. No other file needs to
+Edit `front/src/data/characters.js`: give the character a name, palette, `voice: { rate, pitch, lang }`,
+personality lines, and a `kind` used by `front/src/components/art/Character.jsx`. No other file needs to
 change; onboarding, header, settings, speech bubbles, and dashboard pick it up.
 
 ### Add a lesson
 
-Append an object to `LESSONS` in `src/data/lessons.js`:
+Append an object to `LESSONS` in `front/src/data/lessons.js`:
 
 ```js
 {
@@ -257,12 +334,12 @@ Uploaded lessons are appended automatically and marked `fromUpload`.
 
 ### Add a reading mode or theme
 
-`src/data/themes.js` holds `THEMES`, `TEXT_SCALES`, and `READING_MODES`. The lesson stages already
+`front/src/data/themes.js` holds `THEMES`, `TEXT_SCALES`, and `READING_MODES`. The lesson stages already
 consume `readingMode` (`normal | word | line | none`) and `textScale` is applied at the app root.
 
 ### Change the lesson flow
 
-`src/screens/Lesson.jsx` owns stage index, mistakes, hints, simplification, replay, and completion.
+`front/src/screens/Lesson.jsx` owns stage index, mistakes, hints, simplification, replay, and completion.
 Reusable stage components receive a shared prop bag (`stage`, `readingMode`, `slow`, `replayKey`,
 `hint`, `simplified`, `onComplete`, `onMistake`, `onMood`) so a new stage only needs to call
 `onComplete()` when the child is ready.
@@ -284,8 +361,8 @@ Reusable stage components receive a shared prop bag (`stage`, `readingMode`, `sl
 
 ## Known prototype limits
 
-- Speech, STT, PDF analysis, images, and camera metrics are mocked; the camera is never opened.
+- Scanned pages are recognized with Arabic and English OCR in the browser. OCR quality depends on the scan, and recognized text can be corrected before creating the lesson.
 - The Arabic syllable splitter is heuristic; real content should be validated by a linguist.
-- Progress and logs live in `localStorage`; there is no account or sync.
+- Progress, account profiles, and logs are stored on the device without sync.
 - The bundle is a single-page demo; real deployment should code-split the dashboard and add
   error boundaries.

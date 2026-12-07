@@ -2,9 +2,29 @@ node_modules
 dist
 .DS_Store
 *.local
-.env
-.env.*
-!.env.example
 npm-debug.log*
 .vercel
 .env*
+!.env.example
+
+# local engine
+engine/.venv
+engine/outputs
+engine/models
+engine/assets/uploads
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local Chatterbox voice
+.chatterbox/
+.elevenlabs/
+
+# Gemini narration cache
+.gemini-tts/
+
+# SILMA TTS test venv
+.silma/
+
+# Local speech models and Python environment
+ai/.local/
