@@ -328,6 +328,13 @@ function getClient(apiKey) {
 }
 
 function readJson(req, limit = 32 * 1024) {
+  if (req.body !== undefined) {
+    const data = JSON.stringify(req.body)
+    if (!req.body || typeof req.body !== 'object' || Buffer.byteLength(data) > limit) {
+      return Promise.reject(new Error('bad JSON'))
+    }
+    return Promise.resolve(req.body)
+  }
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
@@ -380,13 +387,13 @@ async function decide({ text, lang, context, history }, apiKey) {
   return { ...response.parsed_output, source: 'llm', provider: 'claude' }
 }
 
-export default function agentPlugin(env = {}) {
+export function createAgentMiddleware(env = {}) {
   const apiKey = env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY || ''
   const geminiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || ''
   if (env.GEMINI_MODEL) process.env.GEMINI_MODEL = env.GEMINI_MODEL
   const disabled = env.HUROUF_AGENT === 'off'
 
-  const middleware = async (req, res, next) => {
+  return async (req, res, next) => {
     if (req.url === '/api/agent' && req.method === 'GET') {
       // Status for the parent screen: which provider answers, and the last error (no keys).
       return send(res, 200, {
@@ -438,14 +445,19 @@ export default function agentPlugin(env = {}) {
     return send(res, 503, { error: providers.length ? 'agent unavailable' : 'no provider key' })
   }
 
+}
+
+export default function agentPlugin(env = {}) {
+  const gemini = geminiTtsMiddleware(env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || '')
+  const middleware = createAgentMiddleware(env)
   return {
     name: 'hurouf-agent',
     configureServer(server) {
-      server.middlewares.use(geminiTtsMiddleware(geminiKey))
+      server.middlewares.use(gemini)
       server.middlewares.use(middleware)
     },
     configurePreviewServer(server) {
-      server.middlewares.use(geminiTtsMiddleware(geminiKey))
+      server.middlewares.use(gemini)
       server.middlewares.use(middleware)
     },
   }

@@ -12,10 +12,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const CACHE = join(ROOT, '.gemini-tts')
+const CACHE = join(process.env.VERCEL ? tmpdir() : ROOT, '.gemini-tts')
 const API = 'https://generativelanguage.googleapis.com/v1beta'
 const MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts']
 const VOICE = 'Sulafat' // "warm" in Google's voice list
@@ -172,9 +173,13 @@ export function geminiTtsMiddleware(key) {
     if (!key) return json(503, { error: 'no key' })
     let body
     try {
-      const chunks = []
-      for await (const chunk of req) chunks.push(chunk)
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      body = req.body
+      if (body === undefined) {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      }
+      if (!body || typeof body !== 'object') throw Error('Expected JSON object')
     } catch {
       return json(400, { error: 'bad json' })
     }

@@ -117,6 +117,10 @@ export function createMentor(env = process.env) {
 
   async function body(req) {
     if (!req.headers['content-type']?.startsWith('application/json')) throw Error('Expected JSON');
+    if (req.body !== undefined) {
+      if (Buffer.byteLength(JSON.stringify(req.body)) > 12_000) throw Error('Request too large');
+      return req.body;
+    }
     return JSON.parse((await readBytes(req, 12_000)).toString());
   }
 

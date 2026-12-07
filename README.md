@@ -103,6 +103,19 @@ Egyptian model is used for Arabic when installed. The setup downloads about 1.4 
 Check `/mentor/api/config` for `localTranscription: true`. Without a local setup, the
 platform can use the browser's speech recognition when available.
 
+### Vercel
+
+Deploy from the repository root. Vercel builds `dist/` and serves the `api/` handlers
+for the mentor, timed voices, and optional Gemini features. Set `MENTOR_ELEVENLABS_API_KEY`
+and optional `GEMINI_API_KEY` as server-side secrets in the Vercel project. Set
+`HUROUF_ENABLE_VOICE=1` to enable voice in the standalone mentor. Redeploy after changing
+those settings.
+
+The hosted app uses browser speech recognition where supported. In Chrome, allow the
+site to use the microphone. In the standalone mentor, enable browser speech recognition
+in its microphone settings when the browser's local language pack is unavailable.
+The Python Whisper worker runs in the local setup described above.
+
 ## What is in the prototype
 
 ### Child journey
