@@ -16,6 +16,7 @@ test('accepts direct calls in Arabic and English and keeps the request', () => {
     ['نورا، يلا نلعب', 'نورا', 'يلا نلعب'],
     ['هاي نورا هاتي مثال', 'نورا', 'هاتي مثال'],
     ['يادم اقرأ كلمة باب', 'ادم', 'اقرأ كلمة باب'],
+    ['يأدام اقرأ كلمة باب', 'ادم', 'اقرأ كلمة باب'],
     ['اقرأ كلمة باب يا آدم', 'ادم', 'اقرأ كلمة باب'],
     ['Hey Noura, read the word door.', 'noura', 'read the word door.'],
     ['Big Buck, hello!', 'big buck', 'hello!'],

@@ -9,7 +9,7 @@ env.backends.onnx.wasm.numThreads = 1
 let recognizer
 self.onmessage = async ({ data: { id, audio, language } }) => {
   try {
-    recognizer ||= pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
+    recognizer ||= pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {
       dtype: 'q8',
       device: 'wasm',
     })
@@ -22,13 +22,17 @@ self.onmessage = async ({ data: { id, audio, language } }) => {
       const outputRate = 16000
       const stride = rate / outputRate
       const pcm = new Float32Array(Math.floor(samples.length / stride))
+      let peak = 0
       for (let i = 0; i < pcm.length; i++) {
         const start = Math.floor(i * stride)
         const end = Math.min(samples.length, Math.max(start + 1, Math.floor((i + 1) * stride)))
         let sum = 0
         for (let j = start; j < end; j++) sum += samples[j]
         pcm[i] = sum / ((end - start) * 32768)
+        peak = Math.max(peak, Math.abs(pcm[i]))
       }
+      const gain = peak ? Math.min(8, 0.85 / peak) : 1
+      for (let i = 0; i < pcm.length; i++) pcm[i] *= gain
       const result = await transcribe(pcm, { language, task: 'transcribe', max_new_tokens: 48 })
       text = result.text.trim()
     }
