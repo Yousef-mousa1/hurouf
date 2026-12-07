@@ -543,7 +543,7 @@ export async function makeLectureVideo(lecture, options = {}) {
       const sum = lengths.reduce((a, b) => a + b, 0) || 1
       const ends = lengths.reduce((acc, n) => [...acc, (acc.at(-1) || 0) + n / sum], [])
       const share = local / speechLen
-      const current = timedFace
+      const current = timedFace && scene.voiced
         ? scene.words.slice(0, words.length).findIndex((word) => word.start <= voiceTime && voiceTime <= word.end)
         : share > 1 ? -1 : ends.findIndex((end) => share <= end)
       const key = strip(slide.keyword || '')
@@ -752,34 +752,41 @@ export async function makeLectureVideo(lecture, options = {}) {
     at += durations[i]
   })
 
-  await new Promise((resolve) => {
-    let timer = 0
-    const loop = () => {
-      const t = audioClock ? Math.max(0, ctxAudio.currentTime - t0) : Math.max(0, performance.now() / 1000 - pageStart - 0.25)
-      drawFrame(t)
-      report(0.35 + (t / total) * 0.65, 'نسجّل الفيديو…')
-      if (t >= total || signal?.aborted) {
-        clearInterval(timer)
-        resolve()
+  try {
+    await new Promise((resolve, reject) => {
+      const loop = () => {
+        try {
+          const t = audioClock ? Math.max(0, ctxAudio.currentTime - t0) : Math.max(0, performance.now() / 1000 - pageStart - 0.25)
+          drawFrame(t)
+          report(0.35 + (t / total) * 0.65, 'نسجّل الفيديو…')
+          if (t >= total || signal?.aborted) {
+            clearInterval(timer)
+            resolve()
+          }
+        } catch (error) {
+          clearInterval(timer)
+          reject(error)
+        }
       }
-    }
-    // setInterval keeps drawing even if the tab is in the background (rAF would pause).
-    timer = setInterval(loop, 1000 / FPS)
-  })
-  sources.forEach((s) => {
-    try {
-      s.stop()
-    } catch {
-      /* already ended */
-    }
-  })
-  await wait(300)
-  await new Promise((resolve) => {
-    recorder.onstop = resolve
-    recorder.stop()
-  })
-  stream.getTracks().forEach((track) => track.stop())
-  analyser.disconnect()
+      // setInterval keeps drawing even if the tab is in the background (rAF would pause).
+      const timer = setInterval(loop, 1000 / FPS)
+    })
+  } finally {
+    sources.forEach((s) => {
+      try {
+        s.stop()
+      } catch {
+        /* already ended */
+      }
+    })
+    await wait(300)
+    if (recorder.state !== 'inactive') await new Promise((resolve) => {
+      recorder.onstop = resolve
+      recorder.stop()
+    })
+    stream.getTracks().forEach((track) => track.stop())
+    analyser.disconnect()
+  }
   if (signal?.aborted) throw new Error('cancelled')
   const type = (recorder.mimeType || mime || 'video/webm').split(';')[0]
   report(1, 'جاهز')
