@@ -1,6 +1,7 @@
 import { env, pipeline } from '@huggingface/transformers'
 
 env.allowRemoteModels = false
+env.allowLocalModels = true
 env.localModelPath = '/speech/models/'
 env.backends.onnx.wasm.wasmPaths = '/speech/runtime/'
 env.backends.onnx.wasm.numThreads = 1
