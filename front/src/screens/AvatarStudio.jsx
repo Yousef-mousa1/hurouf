@@ -34,6 +34,7 @@ import Character from '../components/art/Character'
 import TalkingAvatar from '../components/avatar/TalkingAvatar'
 import { useAudioRecorder } from '../hooks/useAudioRecorder'
 import { blobToDataUrl, fileToAvatarDataUrl } from '../lib/image'
+import { findMouth } from '../lib/findMouth'
 import { localTtsAvailable, downloadLocalWav } from '../services/localTts'
 import { clamp, cn } from '../lib/utils'
 
@@ -223,6 +224,10 @@ export default function AvatarStudio({ onBack }) {
       setDraftPhoto(dataUrl)
       setConsent(false)
       setTab('family')
+      // Start the mouth on the face, not the chest; the child or parent can still drag it.
+      findMouth(dataUrl).then((found) => {
+        if (found) setMouth((previous) => ({ ...previous, ...found }))
+      })
     } catch {
       setPhotoError('تعذّر قراءة الصورة. جرّب صورة أخرى واضحة.')
     } finally {
@@ -907,7 +912,7 @@ export default function AvatarStudio({ onBack }) {
                     </span>
                     <p className="mt-3 text-sm font-bold text-ink">لا يوجد فيديو بعد</p>
                     <p className="mt-1 text-[11px] leading-relaxed text-inkSoft">
-                      شغّل النوتبوك على Colab، حمّل الفيديو، ثم ارجعم هنا وارفعه. سيظهر مكان الشخصية
+                      شغّل النوتبوك على Colab، حمّل الفيديو، ثم ارجع هنا وارفعه. سيظهر مكان الشخصية
                       ويتكلم بصوته الحقيقي.
                     </p>
                   </div>

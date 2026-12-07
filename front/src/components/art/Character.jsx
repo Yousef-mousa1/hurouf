@@ -71,8 +71,8 @@ export default function Character({
         </linearGradient>
       </defs>
       <circle cx="120" cy="128" r="96" fill={`url(#${uid}-glow)`} />
-      {kind === 'cat' && (
-        <Cat character={character} expression={expression} wave={wave} uid={uid} />
+      {(kind === 'cat' || kind === 'bunny') && (
+        <Cat character={character} expression={expression} wave={wave} uid={uid} bunny={kind === 'bunny'} />
       )}
       {kind === 'robot' && (
         <Robot character={character} expression={expression} wave={wave} uid={uid} />
@@ -89,20 +89,24 @@ export default function Character({
 
 /* ------------------------------------------------------------------ cat */
 
-function Cat({ character, expression, wave, uid }) {
+function Cat({ character, expression, wave, uid, bunny = false }) {
   const p = character.palette
   const closedEyes = expression === 'calm'
   const thinking = expression === 'think'
   return (
     <g className="character-idle">
-      <path
-        d="M172 186c28 0 34-32 17-44"
-        fill="none"
-        stroke={p.shade}
-        strokeWidth="18"
-        strokeLinecap="round"
-        className="character-tail"
-      />
+      {bunny ? (
+        <circle cx="176" cy="184" r="15" fill={p.belly} stroke={p.shade} strokeWidth="3" className="character-tail" />
+      ) : (
+        <path
+          d="M172 186c28 0 34-32 17-44"
+          fill="none"
+          stroke={p.shade}
+          strokeWidth="18"
+          strokeLinecap="round"
+          className="character-tail"
+        />
+      )}
       <ellipse cx="120" cy="206" rx="64" ry="12" fill="#E8DECF" opacity="0.45" />
       <ellipse cx="120" cy="170" rx="57" ry="45" fill={`url(#${uid}-body)`} />
       <ellipse cx="120" cy="181" rx="36" ry="29" fill={p.belly} />
@@ -110,10 +114,22 @@ function Cat({ character, expression, wave, uid }) {
       <ellipse cx="152" cy="208" rx="17" ry="9" fill={p.base} />
       <ellipse cx="169" cy="139" rx="9" ry="12" fill={p.shade} />
 
-      <path d="M71 62C60 42 55 23 63 20c8-3 25 15 38 30z" fill={p.base} />
-      <path d="M169 62c11-20 16-39 8-42-8-3-25 15-38 30z" fill={p.base} />
-      <path d="M72 55C66 41 63 31 67 29c4-2 14 10 22 20z" fill={p.inner} />
-      <path d="M168 55c6-14 9-24 5-26-4-2-14 10-22 20z" fill={p.inner} />
+      {bunny ? (
+        // Long rabbit ears, so the drawing reads as a bunny and not a cat.
+        <g>
+          <ellipse cx="96" cy="34" rx="15" ry="32" fill={p.base} transform="rotate(-12 96 34)" />
+          <ellipse cx="144" cy="34" rx="15" ry="32" fill={p.base} transform="rotate(12 144 34)" />
+          <ellipse cx="96" cy="36" rx="7" ry="23" fill={p.inner} transform="rotate(-12 96 36)" />
+          <ellipse cx="144" cy="36" rx="7" ry="23" fill={p.inner} transform="rotate(12 144 36)" />
+        </g>
+      ) : (
+        <g>
+          <path d="M71 62C60 42 55 23 63 20c8-3 25 15 38 30z" fill={p.base} />
+          <path d="M169 62c11-20 16-39 8-42-8-3-25 15-38 30z" fill={p.base} />
+          <path d="M72 55C66 41 63 31 67 29c4-2 14 10 22 20z" fill={p.inner} />
+          <path d="M168 55c6-14 9-24 5-26-4-2-14 10-22 20z" fill={p.inner} />
+        </g>
+      )}
 
       <circle cx="120" cy="94" r="60" fill={p.base} />
       <path d="M85 78c3-8 9-13 17-15M155 78c-3-8-9-13-17-15" stroke={p.inner} strokeWidth="4" strokeLinecap="round" opacity="0.35" />
@@ -164,6 +180,12 @@ function Cat({ character, expression, wave, uid }) {
           fill="none"
         />
       </g>
+      {bunny && (
+        <g className="mouth-closed">
+          <rect x="114" y="125" width="5.5" height="7" rx="1.5" fill="#FFFBF2" stroke={p.line} strokeWidth="1.2" />
+          <rect x="120" y="125" width="5.5" height="7" rx="1.5" fill="#FFFBF2" stroke={p.line} strokeWidth="1.2" />
+        </g>
+      )}
       <g className="mouth-open">
         <ellipse cx="119" cy="128" rx="10" ry="8" fill="#8A554B" />
         <ellipse cx="119" cy="132" rx="6" ry="4" fill="#EFA5A0" opacity="0.9" />

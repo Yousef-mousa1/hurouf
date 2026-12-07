@@ -205,7 +205,7 @@ export const CHARACTERS = [
     nameEn: 'Bunny',
     kind: 'image',
     image: '/characters/bunny.png',
-    fallbackKind: 'cat',
+    fallbackKind: 'bunny',
     credit: 'Big Buck Bunny © 2008 Blender Foundation | www.bigbuckbunny.org — CC BY 3.0',
     tagline: 'أرنب كبير طيب من أفلام بلندر',
     taglineEn: 'A big, kind bunny from the Blender movies',

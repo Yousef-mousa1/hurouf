@@ -86,6 +86,10 @@ export function splitSentences(text) {
   return out
 }
 
+/** Safe wrong options for a one-lesson file: plain words a child knows, used only when absent. */
+const AR_SPARE = ['برتقالة', 'طيارة', 'زرافة', 'شمسية', 'دراجة', 'فراشة']
+const EN_SPARE = ['banana', 'airplane', 'giraffe', 'umbrella', 'bicycle', 'butterfly']
+
 /** The longest word that carries meaning — a decent key word without a model. */
 export function keyWord(sentence) {
   const words = tidy(sentence).match(/[\u0600-\u06ff][\u0600-\u06ff\u064b-\u065f\u0670\u0640]*|[A-Za-z][A-Za-z'-]*/g) || []
@@ -137,18 +141,23 @@ export function lectureFromText(text, fileName = '') {
         counts.set(key, own.split(bare).length - 1)
       }
       const correct = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
-      const others = [...new Set(lessonsKeywords(lessonChunks, index))]
+      // One-page files have no other lessons to borrow from: simple everyday words fill in.
+      const others = [...new Set([...lessonsKeywords(lessonChunks, index), ...(arabic ? AR_SPARE : EN_SPARE)])]
         .filter((word) => {
           const bare = stripMarks(word).toLowerCase()
           return bare !== stripMarks(correct || '').toLowerCase() && !own.includes(bare)
         })
         .slice(0, 2)
       if (correct && others.length >= 2) {
+        // The right word moves around, so it is not always the first button.
+        const at = (index + correct.length) % 3
+        const answers = [...others]
+        answers.splice(at, 0, correct)
         check = [
           {
             question: L('أي كلمة قرأناها في هذا الدرس؟', 'Which word did we read in this lesson?'),
-            answers: [correct, ...others].map((w) => w.slice(0, 80)),
-            correct: '1',
+            answers: answers.map((w) => w.slice(0, 80)),
+            correct: String(at + 1),
           },
         ]
       }
