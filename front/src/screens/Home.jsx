@@ -16,7 +16,7 @@ const STAGE_ICONS = [Sparkles, Wind, Flower2, BookOpen, Moon, Check]
  * Child home: one warm greeting, one clear "continue" action, and a visual journey map.
  * Everything is icon-first; tiles keep their imagery even when a child cannot read.
  */
-export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, onExam, onWriting, onFocus, onBreak, onParent, onTeacher, onOpenSettings, onLogOut, session }) {
+export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, onExam, onWriting, onFocus, onBreak, onParent, onTeacher, onOpenSettings, onLogOut, onTeacherSignup, session }) {
   const { settings, updateSettings, progress, nextLesson, journey, say, playMoment, sfx, speaking, getLessonById } = useApp()
   const { t, lang, setLang } = useI18n()
   const lesson = nextLesson?.lesson
@@ -98,6 +98,11 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
           <IconButton label={t('home.parents')} voice={t('home.parentsVoice')} size="sm" icons={['lock']} onClick={onParent} tone="lilac">
             <ShieldCheck className="h-5 w-5" strokeWidth={1.8} />
           </IconButton>
+          {onTeacherSignup && (
+            <button type="button" onClick={onTeacherSignup} className="focus-ring min-h-12 rounded-full bg-mint/60 px-3 text-xs font-bold text-ink">
+              {pick(lang, 'تسجيل كمدرس', 'Register as a teacher')}
+            </button>
+          )}
           {onLogOut && (
             <IconButton
               label={pick(lang, `تسجيل الخروج${session?.name ? ` (${session.name})` : ''}`, `Log out${session?.name ? ` (${session.name})` : ''}`)}

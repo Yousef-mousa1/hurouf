@@ -116,6 +116,15 @@ browser worker using WebAssembly. Microphone audio stays in the browser. Allow m
 access, wait for speech recognition to finish loading, then call the character by name.
 The Python Whisper worker is still used for the local setup described above.
 
+### Teacher accounts
+
+On Vercel, connect a Neon Postgres database and make its production `DATABASE_URL`
+available to the server. `/api/teachers` initializes the teacher and session tables on
+the first database-backed request. Teachers can register from the page header and sign
+in from another device. The server stores a salted password hash and uses an HTTP-only
+session cookie. With the local Vite server and no database, the existing device-only
+teacher accounts remain available. Student profiles and lesson progress stay in the browser.
+
 ## What is in the prototype
 
 ### Child journey

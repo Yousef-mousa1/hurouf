@@ -6,6 +6,7 @@ import chatterboxPlugin from './back/scripts/chatterboxPlugin.js'
 import elevenlabsPlugin from './back/scripts/elevenlabsPlugin.js'
 import ocrAssetsPlugin from './back/scripts/ocrAssetsPlugin.js'
 import mentorPlugin from './back/scripts/mentorPlugin.js'
+import { createTeacherAuth } from './back/teacherAuth.js'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 const frontRoot = fileURLToPath(new URL('./front/', import.meta.url))
@@ -14,6 +15,9 @@ export default defineConfig(({ mode }) => {
   // Load every variable from .env / .env.local (not only VITE_*). These stay on the dev
   // server; only VITE_* variables are ever sent to the browser.
   const env = loadEnv(mode, projectRoot, '')
+  const mountTeachers = (server) => {
+    server.middlewares.use('/api/teachers', createTeacherAuth(env))
+  }
   return {
     root: frontRoot,
     envDir: projectRoot,
@@ -35,6 +39,8 @@ export default defineConfig(({ mode }) => {
       host: true,
       fs: { allow: [projectRoot] },
     },
-    plugins: [react(), mentorPlugin(env), ocrAssetsPlugin(), elevenlabsPlugin(env), chatterboxPlugin(), agentPlugin(env)],
+    plugins: [react(), mentorPlugin(env), ocrAssetsPlugin(), elevenlabsPlugin(env), chatterboxPlugin(), agentPlugin(env),
+      { name: 'hurouf-teachers', configureServer: mountTeachers, configurePreviewServer: mountTeachers },
+    ],
   }
 })

@@ -140,7 +140,7 @@ function saveAccounts(next) {
 
 function saveSession(next) {
   session = next
-  if (next) writeJson(SESSION_KEY, next)
+  if (next && !next.cloud) writeJson(SESSION_KEY, next)
   else localStorage.removeItem(SESSION_KEY)
   emit()
 }
@@ -188,6 +188,50 @@ export function migrateAccounts({ defaultName = 'طالبي' } = {}) {
 
 const cleanName = (name) => String(name || '').trim().toLowerCase()
 
+export async function readTeacherStatus() {
+  try {
+    const response = await fetch('/api/teachers', { signal: AbortSignal.timeout(8000) })
+    const data = await response.json()
+    if (!['cloud', 'local'].includes(data.mode)) throw Error('Teacher service unavailable')
+    return data
+  } catch {
+    return { mode: 'cloud', error: 'unavailable' }
+  }
+}
+
+function enterTeacher(teacher, cloud = false) {
+  saveSession({ role: 'teacher', id: teacher.id, name: teacher.username, at: new Date().toISOString(), cloud })
+  try { sessionStorage.setItem(TEACHER_UNLOCK_KEY, '1') } catch { /* storage may be blocked */ }
+}
+
+export async function restoreTeacherSession() {
+  const previous = session
+  const status = await readTeacherStatus()
+  if (session !== previous || status.mode !== 'cloud') return
+  if (status.teacher) {
+    enterTeacher(status.teacher, true)
+    return true
+  }
+  if (!status.error && session?.role === 'teacher') saveSession(null)
+}
+
+export async function submitCloudTeacher(action, username, password) {
+  try {
+    const response = await fetch('/api/teachers', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ action, username, password }),
+      signal: AbortSignal.timeout(20_000),
+    })
+    const result = await response.json()
+    if (!response.ok || !result.teacher) return { error: result.error || 'unavailable' }
+    enterTeacher(result.teacher, true)
+    return result
+  } catch {
+    return { error: 'unavailable' }
+  }
+}
+
 /** First teacher, or another one. `pin`: the old teacher PIN, which then becomes the password. */
 export async function createTeacher({ username, password }) {
   const name = cleanName(username)
@@ -211,13 +255,7 @@ export async function logInTeacher({ username, password }) {
   const teacher = accounts.teachers.find((t) => t.username === cleanName(username))
   if (!teacher) return { error: 'wrong' }
   if ((await hashPassword(password, teacher.salt)) !== teacher.hash) return { error: 'wrong' }
-  saveSession({ role: 'teacher', id: teacher.id, name: teacher.username, at: new Date().toISOString() })
-  // The teacher pages open without their own PIN for a logged-in teacher.
-  try {
-    sessionStorage.setItem(TEACHER_UNLOCK_KEY, '1')
-  } catch {
-    /* ignore */
-  }
+  enterTeacher(teacher)
   return { teacher }
 }
 
@@ -254,7 +292,11 @@ export function addAndLogInStudent(name) {
   return logInStudent(student.id)
 }
 
-export function logOut() {
+export async function logOut() {
+  if (session?.cloud) {
+    const response = await fetch('/api/teachers', { method: 'DELETE', signal: AbortSignal.timeout(8000) })
+    if (!response.ok) throw Error('Teacher sign out failed')
+  }
   try {
     sessionStorage.removeItem(TEACHER_UNLOCK_KEY)
   } catch {

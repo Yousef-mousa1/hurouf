@@ -11,6 +11,8 @@ import {
   hasOldTeacherPin,
   logInStudent,
   logInTeacher,
+  readTeacherStatus,
+  submitCloudTeacher,
   useAccounts,
 } from '../data/accounts'
 import Character from '../components/art/Character'
@@ -34,15 +36,16 @@ const primary =
 
 /**
  * Who is using the app: a student (pick your card, no password) or a teacher (username and
- * password). Accounts stay on this device. Everything is spoken; buttons are big.
+ * password). Student profiles stay on this device.
  */
-export default function Login() {
+export default function Login({ initialStep = 'role', onCancel, onTeacherReady } = {}) {
   const { say, sfx } = useApp()
   const { lang, setLang } = useI18n()
   const L = (ar, en) => pick(lang, ar, en)
   const { students } = useStudents()
   const { teachers } = useAccounts()
-  const [step, setStep] = useState('role')
+  const [step, setStep] = useState(initialStep)
+  const [teacherMode, setTeacherMode] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [newName, setNewName] = useState('')
@@ -52,8 +55,17 @@ export default function Login() {
   const [usePin, setUsePin] = useState(false)
   const greeted = useRef(false)
 
-  const firstTeacher = teachers.length === 0
-  const oldPin = firstTeacher && hasOldTeacherPin()
+  const register = step === 'teacher-signup'
+  const teacherForm = register || step === 'teacher'
+  const oldPin = register && teacherMode === 'local' && teachers.length === 0 && hasOldTeacherPin()
+
+  useEffect(() => {
+    let active = true
+    if (teacherForm) readTeacherStatus().then(({ mode, error }) => {
+      if (active) setTeacherMode(error ? 'unavailable' : mode)
+    })
+    return () => { active = false }
+  }, [teacherForm])
 
   useEffect(() => {
     if (greeted.current) return
@@ -65,6 +77,9 @@ export default function Login() {
   const go = (next, line) => {
     sfx?.('pop')
     setNote('')
+    setUsePin(false)
+    setPassword('')
+    setAgain('')
     setStep(next)
     if (line) say({ text: line, icons: ['sparkles'] })
   }
@@ -81,21 +96,39 @@ export default function Login() {
     setNote('')
     setBusy(true)
     try {
-      if (firstTeacher) {
-        if (usePin) {
-          if (!(await checkOldPin(password))) return setNote(L('الرقم السري القديم مش مظبوط.', 'That old PIN is not right.'))
-        } else if (password !== again) return setNote(L('كلمتين السر مش زي بعض.', 'The two passwords do not match.'))
-        const made = await createTeacher({ username, password })
-        if (made.error === 'username') return setNote(L('اكتب اسم المستخدم.', 'Write a username.'))
-        if (made.error === 'short') return setNote(L('كلمة السر 4 حروف أو أرقام على الأقل.', 'The password needs at least 4 characters.'))
-        if (made.error) return setNote(L('الاسم ده موجود.', 'That username is taken.'))
+      const { mode, error } = await readTeacherStatus()
+      if (error) return setNote(L('خدمة حسابات المدرسين مش متاحة دلوقتي.', 'Teacher accounts are temporarily unavailable.'))
+      if (register && !usePin && password !== again) {
+        return setNote(L('كلمتين السر مش زي بعض.', 'The two passwords do not match.'))
       }
-      const result = await logInTeacher({ username, password })
+
+      let result
+      if (mode === 'cloud') {
+        result = await submitCloudTeacher(register ? 'register' : 'login', username, password)
+      } else {
+        if (register) {
+          if (usePin && !(await checkOldPin(password))) {
+            return setNote(L('الرقم السري القديم مش مظبوط.', 'That old PIN is not right.'))
+          }
+          result = await createTeacher({ username, password })
+        }
+        if (!result?.error) result = await logInTeacher({ username, password })
+      }
+
       if (result.error) {
-        setPassword('')
-        return setNote(L('الاسم أو كلمة السر مش مظبوطين. جرّب تاني.', 'The username or password is not right. Try again.'))
+        const messages = {
+          username: L('اكتب اسم مستخدم من ٣ حروف أو أرقام على الأقل.', 'Enter a username of at least three letters or numbers.'),
+          short: mode === 'cloud'
+            ? L('كلمة السر لازم تكون ٨ خانات على الأقل.', 'Enter a password of at least eight characters.')
+            : L('كلمة السر ٤ خانات على الأقل.', 'Enter a password of at least four characters.'),
+          taken: L('اسم المستخدم ده موجود.', 'That username is taken.'),
+          rate: L('محاولات كتير. جرّب بعد شوية.', 'Too many attempts. Try again in a few minutes.'),
+          unavailable: L('خدمة حسابات المدرسين مش متاحة دلوقتي.', 'Teacher accounts are temporarily unavailable.'),
+        }
+        return setNote(messages[result.error] || L('الاسم أو كلمة السر مش مظبوطين.', 'The username or password is not right.'))
       }
       sfx?.('success')
+      onTeacherReady?.()
     } finally {
       setBusy(false)
     }
@@ -103,12 +136,12 @@ export default function Login() {
 
   return (
     <div className="mx-auto flex min-h-[100svh] max-w-3xl flex-col px-4 pb-10 pt-6 sm:px-8">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {step !== 'role' && (
             <button
               type="button"
-              onClick={() => go('role', L('إنت طالب ولا مدرس؟', 'Are you a student or a teacher?'))}
+              onClick={() => onCancel ? onCancel() : go('role', L('إنت طالب ولا مدرس؟', 'Are you a student or a teacher?'))}
               aria-label={L('رجوع', 'Back')}
               className="focus-ring flex h-[72px] w-[72px] items-center justify-center rounded-[1.4rem] border border-ink/[0.07] bg-paper/95 shadow-sm"
             >
@@ -120,6 +153,11 @@ export default function Login() {
             <p className="text-xs text-inkSoft">{L('تسجيل الدخول', 'Log in')}</p>
           </div>
         </div>
+        {step !== 'teacher-signup' && (
+          <button type="button" onClick={() => go('teacher-signup')} className="focus-ring min-h-12 rounded-full bg-mint/60 px-4 text-sm font-bold text-ink">
+            {L('تسجيل كمدرس', 'Register as a teacher')}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
@@ -147,7 +185,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() =>
-                  go('teacher', firstTeacher ? L('أنشئ حساب المدرس.', 'Create the teacher account.') : L('اكتب اسمك وكلمة السر.', 'Write your username and password.'))
+                  go('teacher', L('اكتب اسمك وكلمة السر.', 'Write your username and password.'))
                 }
                 className={cn(bigButton, 'bg-teal/35')}
               >
@@ -213,14 +251,21 @@ export default function Login() {
           </form>
         )}
 
-        {step === 'teacher' && (
+        {teacherForm && (
           <form className="mx-auto mt-2 max-w-md space-y-4" onSubmit={submitTeacher}>
             <h1 className="text-center font-display text-2xl font-bold text-ink">
-              {firstTeacher ? L('أنشئ حساب مدرس', 'Create a teacher account') : L('دخول المدرس', 'Teacher log in')}
+              {register ? L('أنشئ حساب مدرس', 'Create a teacher account') : L('دخول المدرس', 'Teacher log in')}
             </h1>
-            {firstTeacher && (
+            {register && ['local', 'cloud'].includes(teacherMode) && (
               <p className="text-center text-sm text-inkSoft">
-                {L('الحساب محفوظ على الجهاز ده بس. كلمة السر بتتحفظ مشفّرة.', 'The account stays on this device. The password is stored only as a hash.')}
+                {teacherMode === 'local'
+                  ? L('الحساب محفوظ على الجهاز ده.', 'This account is stored on this device.')
+                  : L('تقدر تستخدم حساب المدرس من جهاز تاني.', 'You can sign in to the teacher account from another device.')}
+              </p>
+            )}
+            {teacherMode === 'unavailable' && !note && (
+              <p role="status" className="text-center text-sm text-inkSoft">
+                {L('خدمة حسابات المدرسين مش متاحة دلوقتي.', 'Teacher accounts are temporarily unavailable.')}
               </p>
             )}
             {oldPin && (
@@ -249,30 +294,33 @@ export default function Login() {
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-semibold text-inkSoft">
-                {firstTeacher && usePin ? L('الرقم السري القديم للمدرس', 'The old teacher PIN') : L('كلمة السر', 'Password')}
+                {register && usePin ? L('الرقم السري القديم للمدرس', 'The old teacher PIN') : L('كلمة السر', 'Password')}
               </span>
               <input
                 type="password"
-                autoComplete={firstTeacher ? 'new-password' : 'current-password'}
-                inputMode={firstTeacher && usePin ? 'numeric' : undefined}
+                autoComplete={register ? 'new-password' : 'current-password'}
+                inputMode={register && usePin ? 'numeric' : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className={field}
                 dir="ltr"
               />
             </label>
-            {firstTeacher && !usePin && (
+            {register && !usePin && (
               <label className="block">
                 <span className="mb-1 block text-sm font-semibold text-inkSoft">{L('كلمة السر تاني', 'Password again')}</span>
                 <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} className={field} dir="ltr" />
               </label>
             )}
-            {firstTeacher && usePin && (
+            {register && usePin && (
               <p className="text-xs text-inkSoft">{L('الرقم القديم هيبقى كلمة السر بتاعتك.', 'Your old PIN becomes your password.')}</p>
             )}
-            <button type="submit" className={primary} disabled={busy || !username.trim() || !password}>
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : firstTeacher ? <KeyRound className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
-              {firstTeacher ? L('أنشئ الحساب وادخل', 'Create and log in') : L('دخول', 'Log in')}
+            <button type="submit" className={primary} disabled={busy || !teacherMode || !username.trim() || !password}>
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : register ? <KeyRound className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
+              {register ? L('أنشئ الحساب وادخل', 'Create and log in') : L('دخول', 'Log in')}
+            </button>
+            <button type="button" onClick={() => go(register ? 'teacher' : 'teacher-signup')} className="focus-ring block min-h-12 w-full rounded-full text-sm font-bold text-tealDeep">
+              {register ? L('عندي حساب مدرس', 'I already have a teacher account') : L('إنشاء حساب مدرس', 'Create a teacher account')}
             </button>
           </form>
         )}

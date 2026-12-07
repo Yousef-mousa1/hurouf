@@ -20,7 +20,7 @@ import AlwaysOnCompanion from './components/voice/AlwaysOnCompanion'
 import CharacterRegistrySync from './components/characters/CharacterRegistrySync'
 import Login from './screens/Login'
 import TeacherOnly from './components/auth/TeacherOnly'
-import { logOut, migrateAccounts, useSession } from './data/accounts'
+import { logOut, migrateAccounts, restoreTeacherSession, useSession } from './data/accounts'
 import { useDocumentLanguage } from './i18n/useI18n'
 import { cn } from './lib/utils'
 
@@ -33,7 +33,7 @@ const TEACHER_ONLY = new Set(['teacher', 'examAdmin', 'dashboard'])
 migrateAccounts()
 
 function Shell() {
-  const { settings, theme, updateSettings, stopSpeaking, nextLesson } = useApp()
+  const { settings, theme, updateSettings, stopSpeaking, say, nextLesson } = useApp()
   useDocumentLanguage()
   const [screen, setScreen] = useState(settings.onboarded ? 'home' : 'onboarding')
   const [lessonId, setLessonId] = useState(null)
@@ -42,13 +42,23 @@ function Shell() {
   const [lastLesson, setLastLesson] = useState(null)
   const session = useSession()
   const teacher = session?.role === 'teacher'
+  const [teacherEntry, setTeacherEntry] = useState(false)
+  useEffect(() => {
+    let active = true
+    restoreTeacherSession().then((restored) => { if (active && restored) setScreen('teacher') })
+    return () => { active = false }
+  }, [])
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
     stopSpeaking()
     setSettingsOpen(false)
-    logOut()
-    setScreen('home')
-  }, [stopSpeaking])
+    try {
+      await logOut()
+      setScreen('home')
+    } catch {
+      say({ text: settings.language === 'en' ? 'Try signing out again.' : 'جرّب تسجيل الخروج مرة تانية.' })
+    }
+  }, [stopSpeaking, say, settings.language])
 
   useEffect(() => {
     if (!settings.onboarded && screen !== 'onboarding') setScreen('onboarding')
@@ -126,6 +136,7 @@ function Shell() {
         }}
         onOpenSettings={() => setSettingsOpen(true)}
         onLogOut={signOut}
+        onTeacherSignup={!teacher ? () => setTeacherEntry(true) : undefined}
         session={session}
       />
     ),
@@ -241,10 +252,17 @@ function Shell() {
   }
 
   // Nobody logged in: the log in screen comes first (before the first-time setup).
-  if (!session) {
+  if (!session || teacherEntry) {
     return (
       <div className={cn('relative min-h-[100svh]', !settings.motion && 'freeze-motion')}>
-        <Login />
+        <Login
+          initialStep={teacherEntry ? 'teacher-signup' : 'role'}
+          onCancel={teacherEntry ? () => setTeacherEntry(false) : undefined}
+          onTeacherReady={() => {
+            setTeacherEntry(false)
+            setScreen('teacher')
+          }}
+        />
       </div>
     )
   }
@@ -281,6 +299,7 @@ function Shell() {
         }}
         session={session}
         onLogOut={signOut}
+        onTeacherSignup={!teacher ? () => setTeacherEntry(true) : undefined}
       />
 
       <CharacterRegistrySync />
