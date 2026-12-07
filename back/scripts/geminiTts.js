@@ -82,18 +82,21 @@ async function post(url, key, body, timeoutMs) {
 }
 
 const SHAPES = {
-  async generate(model, key, text, lang) {
+  async generate(model, key, text, lang, narrator) {
+    const script = narrator
+      ? `${narrator.style} Read only the transcript below.\n\nTranscript:\n${text.replaceAll(' <short pause> ', '\n\n')}`
+      : STYLE[lang] ? `${STYLE[lang]} ${text}` : text
     const { status, json } = await post(
       `${API}/models/${model}:generateContent`,
       key,
       {
-        contents: [{ role: 'user', parts: [{ text: STYLE[lang] ? `${STYLE[lang]} ${text}` : text }] }],
+        contents: [{ role: 'user', parts: [{ text: script }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: narrator?.voice || VOICE } } },
         },
       },
-      40000,
+      narrator ? 24000 : 40000,
     )
     const part = json?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)
     return { status, json, wav: part ? toWav(part.inlineData.data, part.inlineData.mimeType) : null }
@@ -142,8 +145,10 @@ async function synthesize(key, text, lang, narrator) {
   const limits = narrator ? narratorSpentUntil : spentUntil
   const usable = (m) => (narrator || !skip.has(m)) && !((limits.get(m) || 0) > now)
   const tries = (narrator ? [
-    'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts',
-  ].filter(usable).map(model => ({ model, shape: 'interactions' })) : [
+    { model: 'gemini-3.8-flash-tts', shape: 'interactions' },
+    { model: 'gemini-3.8-flash-lite-tts', shape: 'interactions' },
+    { model: 'gemini-3.1-flash-tts-preview', shape: 'generate' },
+  ].filter(({ model }) => usable(model)) : [
     ...(working && usable(working.model) ? [working] : []),
     ...MODELS.filter(usable).flatMap((model) => [
       { model, shape: 'generate' },
@@ -165,7 +170,10 @@ async function synthesize(key, text, lang, narrator) {
         const details = json?.error?.details || []
         const retry = details.find((d) => String(d['@type']).includes('RetryInfo'))?.retryDelay
         const quota = details.find((d) => String(d['@type']).includes('QuotaFailure'))?.violations?.[0]
-        const seconds = Number.parseFloat(retry) || 60
+        const wait = String(json?.error?.message || '').match(/retry in ((?:\d+[hms])+)/i)?.[1] || ''
+        const units = { h: 3600, m: 60, s: 1 }
+        const seconds = Number.parseFloat(retry) || Array.from(wait.matchAll(/(\d+)([hms])/g))
+          .reduce((total, [, value, unit]) => total + Number(value) * units[unit], 0) || 60
         lastError = `${t.model}: 429 ${quota?.quotaId || ''} limit ${quota?.quotaValue || '?'}; retry in ${Math.round(seconds)}s`
         if (narrator || /PerDay/i.test(quota?.quotaId || '')) {
           limits.set(t.model, Date.now() + seconds * 1000)
