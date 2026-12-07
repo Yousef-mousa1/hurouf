@@ -1,0 +1,39 @@
+import { env, pipeline } from '@huggingface/transformers'
+
+env.allowRemoteModels = false
+env.localModelPath = '/speech/models/'
+env.backends.onnx.wasm.wasmPaths = '/speech/runtime/'
+env.backends.onnx.wasm.numThreads = 1
+
+let recognizer
+self.onmessage = async ({ data: { id, audio } }) => {
+  try {
+    recognizer ||= pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
+      dtype: 'q8',
+      device: 'wasm',
+    })
+    const transcribe = await recognizer
+    let text
+    if (audio) {
+      const wav = new DataView(audio)
+      const rate = wav.getUint32(24, true)
+      const samples = new Int16Array(audio, 44)
+      const outputRate = 16000
+      const stride = rate / outputRate
+      const pcm = new Float32Array(Math.floor(samples.length / stride))
+      for (let i = 0; i < pcm.length; i++) {
+        const start = Math.floor(i * stride)
+        const end = Math.min(samples.length, Math.max(start + 1, Math.floor((i + 1) * stride)))
+        let sum = 0
+        for (let j = start; j < end; j++) sum += samples[j]
+        pcm[i] = sum / ((end - start) * 32768)
+      }
+      const result = await transcribe(pcm, { task: 'transcribe', max_new_tokens: 48 })
+      text = result.text.trim()
+    }
+    self.postMessage({ id, text })
+  } catch (error) {
+    recognizer = undefined
+    self.postMessage({ id, error: error.message })
+  }
+}

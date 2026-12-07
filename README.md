@@ -111,10 +111,10 @@ and optional `GEMINI_API_KEY` as server-side secrets in the Vercel project. Set
 `HUROUF_ENABLE_VOICE=1` to enable voice in the standalone mentor. Redeploy after changing
 those settings.
 
-The hosted app uses browser speech recognition where supported. In Chrome, allow the
-site to use the microphone. In the standalone mentor, enable browser speech recognition
-in its microphone settings when the browser's local language pack is unavailable.
-The Python Whisper worker runs in the local setup described above.
+The hosted app downloads a multilingual Whisper model on first use and runs it in a
+browser worker using WebAssembly. Microphone audio stays in the browser. Allow microphone
+access, wait for speech recognition to finish loading, then call the character by name.
+The Python Whisper worker is still used for the local setup described above.
 
 ## What is in the prototype
 

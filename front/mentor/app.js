@@ -2,6 +2,7 @@ import { speechParts, textLanguage } from './speech.js';
 import { INTENTS, practice } from './lesson.js';
 import { drawClosureFrames, mouthTimeline, preloadMouth, watchMouth } from './live-mouth.js';
 import { openLocalMic } from './local-mic.js';
+import { prepareBrowserSpeech, transcribeInBrowser } from './browser-transcription.js';
 import { findWakePhrase } from './wake-phrase.js';
 
 const el = (id) => document.getElementById(id);
@@ -528,12 +529,19 @@ el('start-talk').addEventListener('click', async () => {
   const setup = ++micSetup;
   const selected = lang;
   note(labels().micWait);
-  const available = config.localTranscription ? false : await detectLocal();
+  const useCapture = config.localTranscription || config.browserTranscription;
+  const available = useCapture ? false : await detectLocal();
   if (setup !== micSetup || selected !== lang || !prefs.consent) return;
   localSpeech = available;
-  if (!localSpeech && config.localTranscription) {
+  if (useCapture) {
     try {
-      const input = await openLocalMic();
+      const useBrowserModel = !config.localTranscription && config.browserTranscription;
+      if (useBrowserModel) {
+        note(labels().preparingSpeech);
+        await prepareBrowserSpeech();
+      }
+      if (setup !== micSetup || selected !== lang || !prefs.consent) return;
+      const input = await openLocalMic({transcribe: useBrowserModel ? transcribeInBrowser : undefined});
       if (setup !== micSetup || selected !== lang || !prefs.consent) {
         input.close();
         return;

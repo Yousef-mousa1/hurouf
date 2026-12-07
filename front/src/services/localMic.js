@@ -20,7 +20,7 @@ function wav(frames, rate) {
   return buffer;
 }
 
-export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = './api/transcribe' } = {}) {
+export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = './api/transcribe', transcribe } = {}) {
   // The avatar pauses capture while speaking. Keep preprocessing in the local recognizer.
   const stream = await navigator.mediaDevices.getUserMedia({audio: {
     channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
@@ -46,6 +46,13 @@ export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = '.
     pending?.abort();
     pending = null;
   }
+  const transcribeWav = transcribe ?? (async (audio, language, signal) => {
+    const response = await fetch(endpoint + '?lang=' + encodeURIComponent(language), {
+      body: audio, method: 'POST', signal, headers: {'content-type': 'audio/wav'},
+    });
+    if (!response.ok) throw Error('Transcription failed');
+    return (await response.json()).text;
+  });
   function listen(language, hear, unavailable, speechStarted = () => {}) {
     pause();
     let preRoll = [];
@@ -81,12 +88,7 @@ export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = '.
       capture.port.onmessage = null;
       capture.port.postMessage(false);
       try {
-        const response = await fetch(endpoint + '?lang=' + encodeURIComponent(language), {
-          body: wav(utterance, rate), method: 'POST', signal: request.signal,
-          headers: {'content-type': 'audio/wav'},
-        });
-        if (!response.ok) throw Error('Transcription failed');
-        const {text} = await response.json();
+        const text = await transcribeWav(wav(utterance, rate), language, request.signal);
         if (!request.signal.aborted && !hear(text)) listen(language, hear, unavailable, speechStarted);
       } catch {
         if (!request.signal.aborted) unavailable();

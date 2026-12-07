@@ -327,6 +327,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
           : listenState === 'error' && errorCode === 'audio-capture' ? t('companion.noMic')
             : listenState === 'error' && errorCode === 'local-transcription' ? t('companion.localError')
             : listenState === 'error' ? t('companion.network')
+          : listenState === 'preparing' ? t('companion.preparing')
           : phase === 'thinking' || decoding ? t('companion.thinking')
             : phase === 'awake' || listenState === 'awaiting' ? t('companion.listening')
               : t('companion.callMe', { name: character.name })

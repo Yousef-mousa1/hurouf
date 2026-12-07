@@ -181,7 +181,12 @@ export function createMentor(env = process.env) {
     try {
       if (req.method === 'GET' && pathname === '/api/config') {
         if (localTranscription) getSpeechWorker();
-        return json(res, { localAi: Boolean(localModel), localTranscription, enableVoice: env.HUROUF_ENABLE_VOICE === '1', voices: {ar: Boolean(voiceKey && voices.ar), en: Boolean(voiceKey && voices.en)} });
+        return json(res, {
+          localAi: Boolean(localModel), localTranscription,
+          browserTranscription: Boolean(env.VERCEL || env.BROWSER_SPEECH === '1'),
+          enableVoice: env.HUROUF_ENABLE_VOICE === '1',
+          voices: {ar: Boolean(voiceKey && voices.ar), en: Boolean(voiceKey && voices.en)},
+        });
       }
       if (req.method === 'POST' && pathname === '/api/transcribe') {
         if (!localTranscription) return json(res, {error: 'Local speech unavailable'}, 503);
@@ -248,7 +253,10 @@ export function createMentor(env = process.env) {
       if (!/^(?:assets\/)?[a-zA-Z0-9._-]+$/.test(file) || !mime[extname(file)] || file.startsWith('.')) {
         return json(res, {error: 'Not found'}, 404);
       }
-      const shared = { 'local-mic.js': 'localMic.js', 'wake-phrase.js': 'wakePhrase.js' };
+      const shared = {
+        'local-mic.js': 'localMic.js', 'wake-phrase.js': 'wakePhrase.js',
+        'browser-transcription.js': 'browserTranscription.js',
+      };
       const asset = Object.hasOwn(shared, file)
         ? new URL('../front/src/services/' + shared[file], import.meta.url)
         : new URL(file, root);

@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "outputDirectory": "dist",
+  "installCommand": "npm ci --ignore-scripts",
+  "buildCommand": "npm run build && node back/scripts/prepareBrowserSpeech.js",
   "headers": [
     {
       "source": "/mentor/:path*",

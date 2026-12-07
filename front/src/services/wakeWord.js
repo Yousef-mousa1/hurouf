@@ -123,7 +123,10 @@ export function createWakeListener({
       onSpeechStart?.()
     }
     rec.onstart = () => {
-      if (state === 'error') setState('listening')
+      if (state === 'error' || state === 'preparing') setState('listening')
+    }
+    rec.onpreparing = () => {
+      if (state === 'listening') setState('preparing')
     }
     rec.onerror = (event) => {
       const code = event.error
@@ -160,7 +163,8 @@ export function createWakeListener({
   // in the middle of something being said.
   const rotate = () => {
     rotateTimer = null
-    if (langs.length > 1 && wanted && !paused && !hearing && state === 'listening' && Date.now() - lastResultAt > 1500) {
+    if (langs.length > 1 && wanted && !paused && !hearing && !recognition?.multilingual
+      && state === 'listening' && Date.now() - lastResultAt > 1500) {
       langIndex = (langIndex + 1) % langs.length
       currentLang = langs[langIndex]
       if (recognition) {

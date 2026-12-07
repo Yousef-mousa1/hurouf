@@ -17,7 +17,19 @@ export default defineConfig(({ mode }) => {
   return {
     root: frontRoot,
     envDir: projectRoot,
-    build: { outDir, emptyOutDir: true },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      rollupOptions: {
+        input: {
+          app: fileURLToPath(new URL('./front/index.html', import.meta.url)),
+          'speech-worker': fileURLToPath(new URL('./front/src/services/browserSpeechWorker.js', import.meta.url)),
+        },
+        output: {
+          entryFileNames: (entry) => entry.name === 'speech-worker' ? 'speech/worker.js' : 'assets/[name]-[hash].js',
+        },
+      },
+    },
     server: {
       port: 5173,
       host: true,

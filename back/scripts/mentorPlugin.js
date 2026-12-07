@@ -4,6 +4,7 @@ import { createMentor } from '../mentor.mjs'
 const mentorFiles = new URL('../../front/mentor/', import.meta.url)
 const hostedModules = {
   'local-mic.js': new URL('../../front/src/services/localMic.js', import.meta.url),
+  'browser-transcription.js': new URL('../../front/src/services/browserTranscription.js', import.meta.url),
   'wake-phrase.js': new URL('../../front/src/services/wakePhrase.js', import.meta.url),
 }
 
