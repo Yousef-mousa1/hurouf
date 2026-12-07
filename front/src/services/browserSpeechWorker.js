@@ -4,7 +4,9 @@ env.allowRemoteModels = false
 env.allowLocalModels = true
 env.localModelPath = '/speech/models/'
 env.backends.onnx.wasm.wasmPaths = '/speech/runtime/'
-env.backends.onnx.wasm.numThreads = 1
+env.backends.onnx.wasm.numThreads = self.crossOriginIsolated
+  ? Math.min(4, self.navigator.hardwareConcurrency || 1)
+  : 1
 
 let recognizer
 self.onmessage = async ({ data: { id, audio, language } }) => {
@@ -33,7 +35,7 @@ self.onmessage = async ({ data: { id, audio, language } }) => {
       }
       const gain = peak ? Math.min(8, 0.85 / peak) : 1
       for (let i = 0; i < pcm.length; i++) pcm[i] *= gain
-      const result = await transcribe(pcm, { language, task: 'transcribe', max_new_tokens: 48 })
+      const result = await transcribe(pcm, { language, task: 'transcribe', max_new_tokens: 24 })
       text = result.text.trim()
     }
     self.postMessage({ id, text })

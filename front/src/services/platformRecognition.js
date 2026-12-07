@@ -65,7 +65,10 @@ export class PlatformRecognition {
           // Keep the same session alive between utterances unless a callback paused it.
           return this.stopped
         },
-        () => this.fail('local-transcription'),
+        (error) => {
+          console.warn('[companion] Speech decoding failed:', error?.message)
+          this.fail('local-transcription')
+        },
         () => this.onspeechstart?.(),
       )
       this.onstart?.()
