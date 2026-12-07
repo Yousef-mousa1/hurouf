@@ -1,8 +1,8 @@
 /**
  * Exams written by a parent or teacher in the admin page (ExamAdmin).
  *
- * Stored on this device in localStorage, and exportable as JSON so a teacher can share the
- * same exam with every child's tablet. Each question is read aloud in the exam: the
+ * Saved to the teacher's workspace or kept locally during device-only practice.
+ * Each question is read aloud in the exam: the
  * question, and every answer on its own speaker button, so a child who cannot read yet
  * can still answer.
  *
@@ -12,6 +12,7 @@
  *   heard, not shown) · 'write' (the child writes `letter` on the tracing board; no answers).
  */
 import { useEffect, useState } from 'react'
+import { getWorkspace, updateWorkspace, useWorkspace } from './teacherWorkspace'
 
 const KEY = 'hurouf.customExams.v1'
 const listeners = new Set()
@@ -52,18 +53,22 @@ export function isReadyQuestion(question) {
   return Boolean(question?.prompt?.trim() && filled.length >= 2 && filled.some((option) => option.id === question.correctId))
 }
 
+export function getLocalExams() { return exams }
+
 export function getCustomExams() {
-  return exams
+  const cloud = getWorkspace()
+  return cloud.account ? cloud.data.exams : exams
 }
 
 export function useCustomExams() {
+  const cloud = useWorkspace()
   const [value, setValue] = useState(exams)
   useEffect(() => {
     listeners.add(setValue)
     setValue(exams)
     return () => listeners.delete(setValue)
   }, [])
-  return value
+  return cloud.account ? cloud.data.exams : value
 }
 
 export function newQuestion(type = 'choice') {
@@ -86,13 +91,25 @@ export function newExam(title = '') {
 
 export function saveExam(exam) {
   const next = { ...exam, updatedAt: Date.now() }
-  const index = exams.findIndex((item) => item.id === exam.id)
-  write(index === -1 ? [next, ...exams] : exams.map((item) => (item.id === exam.id ? next : item)))
+  const apply = (list) => list.some(item => item.id === exam.id)
+    ? list.map(item => item.id === exam.id ? next : item) : [next, ...list]
+  if (getWorkspace().account) {
+    return updateWorkspace(data => ({ ...data, exams: apply(data.exams) })) ? next : null
+  }
+  write(apply(exams))
   return next
 }
 
 export function deleteExam(id) {
-  write(exams.filter((item) => item.id !== id))
+  const omit = (list) => list.filter(item => item.id !== id)
+  if (getWorkspace().account) {
+    updateWorkspace(data => ({ ...data, exams: omit(data.exams), roster: {
+      ...data.roster, students: data.roster.students.map(student => ({
+        ...student, examIds: student.examIds.filter(assigned => assigned !== id),
+        activeExamId: student.activeExamId === id ? null : student.activeExamId,
+      })),
+    } }))
+  } else write(omit(exams))
 }
 
 export function exportExam(exam) {

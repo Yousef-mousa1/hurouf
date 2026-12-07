@@ -4,11 +4,14 @@ import { useApp } from '../context/AppContext'
 import { pick, useI18n } from '../i18n/useI18n'
 import ExamAdmin, { EXAM_COPY, Editor } from './ExamAdmin'
 import FocusResults from '../components/ui/FocusResults'
-import { isReadyQuestion, useCustomExams } from '../data/customExams'
+import { getLocalExams, isReadyQuestion, useCustomExams } from '../data/customExams'
 import { CSV_TEMPLATE, JSON_TEMPLATE, parseExamFile } from '../data/examFiles'
-import { attemptsCsv, downloadText, listAttempts, questionStats } from '../data/examResults'
-import { addStudent, removeStudent, setActiveExam, setActiveStudent, toggleAssignment, useStudents } from '../data/students'
+import { attemptsCsv, downloadText, listLocalAttempts, questionStats, useAttempts } from '../data/examResults'
+import { addStudent, getLocalStudents, removeStudent, setActiveExam, setActiveStudent, toggleAssignment, useStudents } from '../data/students'
 import { cn } from '../lib/utils'
+import { createStudentCredentials } from '../data/accounts'
+import { updateWorkspace, useWorkspace } from '../data/teacherWorkspace'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import { extractPdfText, fileToBase64 } from '../lib/pdfText'
 
 const PIN_KEY = 'hurouf.teacherPin.v1'
@@ -247,7 +250,59 @@ function UploadTab({ lang, onSaved }) {
   )
 }
 
-function StudentsTab({ lang }) {
+function StudentCredentials({ student, lang }) {
+  const L = (ar, en) => pick(lang, ar, en)
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async event => {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      const result = await createStudentCredentials(student.id, username, password)
+      if (result.username) {
+        setPassword('')
+        setNotice(L(`حساب الطالب جاهز باسم ${result.username}.`, `Student account ready: ${result.username}.`))
+      } else {
+        const message = {
+          taken: L('اسم المستخدم موجود بالفعل.', 'That username is already taken.'),
+          username: L('اسم المستخدم من ٣ إلى ٤٠ حرف أو رقم.', 'Use 3–40 letters or numbers for the username.'),
+          short: L('كلمة السر لازم تكون ٨ خانات على الأقل.', 'Use a password of at least eight characters.'),
+        }
+        setNotice(message[result.error] || L('اتعذّر حفظ حساب الطالب.', 'Could not save the student account.'))
+      }
+    } finally { setBusy(false) }
+  }
+  return (
+    <details className="mt-3 border-t border-ink/10 pt-3">
+      <summary className="cursor-pointer rounded-lg px-2 py-2 text-sm font-bold">{L('حساب دخول الطالب', 'Student sign-in account')}</summary>
+      <form onSubmit={save} className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="text-xs font-bold">{L('اسم مستخدم الطالب', 'Student username')}
+          <input className={field} autoComplete="off" minLength={3} maxLength={40} required value={username} onChange={e => setUsername(e.target.value)} />
+        </label>
+        <label className="text-xs font-bold">{L('كلمة سر الطالب', 'Student password')}
+          <input type="password" className={field} autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={e => setPassword(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy} className={cn(pill, 'justify-center bg-teal text-ink sm:col-span-2')}>{L('احفظ حساب الطالب', 'Save student account')}</button>
+        {notice && <p role="status" className="text-sm text-inkSoft sm:col-span-2">{notice}</p>}
+      </form>
+    </details>
+  )
+}
+
+function importDeviceWorkspace() {
+  const local = getLocalStudents()
+  const combine = (cloud, device) => [...new Map([...device, ...cloud].map(item => [item.id, item])).values()]
+  return updateWorkspace(data => ({
+    roster: { students: combine(data.roster.students, local.students), activeId: data.roster.activeId || local.activeId },
+    exams: combine(data.exams, getLocalExams()),
+    attempts: combine(data.attempts, listLocalAttempts()).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 300),
+  }))
+}
+
+function StudentsTab({ lang, cloud }) {
   const L = (ar, en) => pick(lang, ar, en)
   const { students, activeId } = useStudents()
   const exams = useCustomExams().filter((exam) => exam.questions.some(isReadyQuestion))
@@ -260,14 +315,14 @@ function StudentsTab({ lang }) {
           e.preventDefault()
           if (addStudent(name)) setName('')
         }}
-        className="flex gap-2"
+        className="flex min-w-0 flex-wrap gap-2 sm:flex-nowrap"
       >
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={L('اسم الطالب أو اسم مستعار', 'Student name or nickname')} className={field} />
         <button type="submit" disabled={!name.trim()} className={cn(pill, 'shrink-0 bg-tealDeep text-paper')}>
           <UserPlus className="h-4 w-4" /> {L('أضف', 'Add')}
         </button>
       </form>
-      <p className="text-[11px] text-inkFaint">{L('الأسماء بتتحفظ على الجهاز ده بس.', 'Names stay on this device only.')}</p>
+      <p className="text-[11px] text-inkFaint">{cloud ? L('استخدم اسم أول أو اسم مستعار للطالب.', 'Use a first name or nickname.') : L('الأسماء بتتحفظ على الجهاز ده بس.', 'Names stay on this device only.')}</p>
       {!students.length && <p className="rounded-[1.4rem] bg-paper/70 p-5 text-center text-sm text-inkSoft">{L('لسه مفيش طلاب.', 'No students yet.')}</p>}
       {students.map((student) => (
         <section key={student.id} className="rounded-[1.6rem] border border-ink/[0.06] bg-paper/85 p-3 shadow-soft">
@@ -316,17 +371,18 @@ function StudentsTab({ lang }) {
             })}
             {!exams.length && <span className="text-[11px] text-inkFaint">{L('اعمل امتحان الأول.', 'Make an exam first.')}</span>}
           </div>
+          {cloud && <StudentCredentials student={student} lang={lang} />}
         </section>
       ))}
     </div>
   )
 }
 
-function ResultsTab({ lang }) {
+function ResultsTab({ lang, cloud }) {
   const L = (ar, en) => pick(lang, ar, en)
   const { students } = useStudents()
   const [who, setWho] = useState('all')
-  const all = useMemo(() => listAttempts(), [])
+  const all = useAttempts()
   const attempts = who === 'all' ? all : all.filter((a) => a.studentId === who)
   const stats = useMemo(() => questionStats(attempts), [attempts])
   const date = (iso) => new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' })
@@ -358,7 +414,7 @@ function ResultsTab({ lang }) {
           <p className="mt-2 text-xs text-inkSoft">{L('لسه مفيش نتايج.', 'No results yet.')}</p>
         ) : (
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[480px] text-xs text-inkSoft">
+            <table className="results-table w-full text-xs text-inkSoft sm:min-w-[480px]" role="table">
               <thead className="text-inkFaint">
                 <tr>
                   <th className="py-1 text-start">{L('الطالب', 'Student')}</th>
@@ -371,11 +427,11 @@ function ResultsTab({ lang }) {
               <tbody>
                 {attempts.map((a) => (
                   <tr key={a.id} className="border-t border-ink/[0.05]">
-                    <td className="py-1.5 font-semibold text-ink">{a.studentName || '—'}</td>
-                    <td className="py-1.5">{a.examTitle}</td>
-                    <td className="py-1.5 text-center">{date(a.at)}</td>
-                    <td className="py-1.5 text-center tabular-nums">{a.correct} / {a.total}</td>
-                    <td className="py-1.5 text-center tabular-nums">{Math.round((a.seconds || 0) / 60)}:{String((a.seconds || 0) % 60).padStart(2, '0')}</td>
+                    <td data-label={L('الطالب', 'Student')} className="py-1.5 font-semibold text-ink">{a.studentName || '—'}</td>
+                    <td data-label={L('الامتحان', 'Exam')} className="py-1.5">{a.examTitle}</td>
+                    <td data-label={L('التاريخ', 'Date')} className="py-1.5 text-center">{date(a.at)}</td>
+                    <td data-label={L('الدرجة', 'Score')} className="py-1.5 text-center tabular-nums">{a.correct} / {a.total}</td>
+                    <td data-label={L('الوقت', 'Time')} className="py-1.5 text-center tabular-nums">{Math.round((a.seconds || 0) / 60)}:{String((a.seconds || 0) % 60).padStart(2, '0')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -388,7 +444,7 @@ function ResultsTab({ lang }) {
         <section className="rounded-[1.6rem] border border-ink/[0.06] bg-paper/85 p-3 shadow-soft">
           <h2 className="text-sm font-bold text-ink">{L('الأسئلة (الأصعب أولًا)', 'Questions (hardest first)')}</h2>
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[480px] text-xs text-inkSoft">
+            <table className="results-table w-full text-xs text-inkSoft sm:min-w-[480px]" role="table">
               <thead className="text-inkFaint">
                 <tr>
                   <th className="py-1 text-start">{L('السؤال', 'Question')}</th>
@@ -404,9 +460,9 @@ function ResultsTab({ lang }) {
                       {row.prompt}
                       <span className="ms-1 text-[10px] text-inkFaint">· {row.examTitle}</span>
                     </td>
-                    <td className="py-1.5 text-center tabular-nums">{row.answered}</td>
-                    <td className={cn('py-1.5 text-center font-bold tabular-nums', row.accuracy < 50 ? 'text-peachDeep' : 'text-mintDeep')}>{row.accuracy}%</td>
-                    <td className="py-1.5 text-center tabular-nums">{row.avgSeconds} {L('ث', 's')}</td>
+                    <td data-label={L('مرات', 'Answered')} className="py-1.5 text-center tabular-nums">{row.answered}</td>
+                    <td data-label={L('الدقة', 'Accuracy')} className={cn('py-1.5 text-center font-bold tabular-nums', row.accuracy < 50 ? 'text-peachDeep' : 'text-mintDeep')}>{row.accuracy}%</td>
+                    <td data-label={L('متوسط الوقت', 'Avg time')} className="py-1.5 text-center tabular-nums">{row.avgSeconds} {L('ث', 's')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -415,7 +471,7 @@ function ResultsTab({ lang }) {
         </section>
       )}
 
-      <FocusResults />
+      {!cloud && <FocusResults />}
     </div>
   )
 }
@@ -428,23 +484,24 @@ const TABS = [
 ]
 
 /**
- * Teacher dashboard: write or upload exams, give them to students on this device, and see
- * results per student and per question (plus the focus games), with CSV export.
- * Behind a local PIN; everything is stored on this device.
+ * Write and assign exams, manage student accounts, and review or export results.
+ * Signed-in cloud teachers use their own workspace. Device mode keeps its existing PIN.
  */
-export default function Teacher({ onBack }) {
+export default function Teacher({ onBack, tab = 'exams', onTab }) {
   const { lang } = useI18n()
   const L = (ar, en) => pick(lang, ar, en)
   const [open, setOpen] = useState(() => sessionStorage.getItem(UNLOCK_KEY) === '1')
-  const [tab, setTab] = useState('exams')
+  const workspace = useWorkspace()
+  const cloud = workspace.account?.role === 'teacher'
+  const setTab = next => onTab?.(next)
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
   }, [tab])
 
   return (
-    <div className="relative mx-auto flex min-h-[100svh] w-full max-w-4xl flex-col gap-4 px-3 pb-16 pt-3 sm:px-6">
-      <header className="flex items-center gap-3">
+    <div className="relative mx-auto flex min-h-[100svh] w-full max-w-6xl flex-col gap-4 px-3 pb-24 pt-3 sm:px-6 sm:pt-6">
+      <header className="flex flex-wrap items-center gap-3 rounded-3xl border border-ink/10 bg-paper px-3 py-4 shadow-soft sm:px-5">
         <button
           type="button"
           aria-label={L('رجوع', 'Back')}
@@ -455,9 +512,10 @@ export default function Teacher({ onBack }) {
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-ink sm:text-2xl">{L('لوحة المعلم', 'Teacher dashboard')}</h1>
-          <p className="text-xs text-inkSoft">{L('امتحانات، طلاب، ونتائج. كله على الجهاز ده.', 'Exams, students and results. All on this device.')}</p>
+          <p className="text-xs text-inkSoft">{cloud ? L('الطلاب والامتحانات والنتائج على حسابك.', 'Your students, exams, and results are saved to your account.') : L('الطلاب والامتحانات والنتائج على الجهاز ده.', 'Students, exams, and results stay on this device.')}</p>
         </div>
-        {open && (
+        <ThemeToggle />
+        {open && !cloud && (
           <button
             type="button"
             onClick={() => {
@@ -471,33 +529,48 @@ export default function Teacher({ onBack }) {
         )}
       </header>
 
-      {!open ? (
+      {!open && !cloud ? (
         <PinGate lang={lang} onOpen={() => setOpen(true)} />
       ) : (
-        <>
-          <nav className="grid grid-cols-4 gap-2" role="tablist">
-            {TABS.map(({ id, Icon, ar, en }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={cn(
-                  'focus-ring flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-[1.3rem] border text-xs font-bold',
-                  tab === id ? 'border-tealDeep/25 bg-teal/45 text-ink' : 'border-ink/[0.05] bg-paper/80 text-inkSoft',
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <nav aria-label={L('أقسام لوحة المعلم', 'Teacher dashboard sections')} className="grid grid-cols-2 gap-2 rounded-3xl bg-paper/90 p-2 sm:grid-cols-4 lg:grid-cols-1" role="tablist">
+              {TABS.map(({ id, Icon, ar, en }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
+                  className={cn(
+                    'focus-ring flex min-h-[54px] items-center justify-center gap-2 rounded-[1.1rem] lg:justify-start lg:px-4 border text-xs font-bold',
+                    tab === id ? 'border-tealDeep/25 bg-teal/45 text-ink' : 'border-ink/[0.05] bg-paper/80 text-inkSoft',
+                  )}
+                >
+                  <Icon className="h-5 w-5" />
+                  {pick(lang, ar, en)}
+                </button>
+              ))}
+            </nav>
+            {cloud && (
+              <section className="mt-3 rounded-2xl bg-paper/90 p-3">
+                <p role="status" className="text-xs text-inkSoft">{workspace.status === 'saving' ? L('بنحفظ التعديلات…', 'Saving changes…') :
+                  workspace.status === 'ready' ? L('البيانات متزامنة', 'Up to date') : L('المزامنة متوقفة', 'Sync paused')}</p>
+                {(getLocalExams().length > 0 || listLocalAttempts().length > 0 || getLocalStudents().students.length > 0) && (
+                  <button type="button" onClick={importDeviceWorkspace} className={cn(pill, 'mt-2 w-full bg-cream text-ink')}>
+                    {L('انسخ بيانات الجهاز للحساب', 'Copy device data to this account')}
+                  </button>
                 )}
-              >
-                <Icon className="h-5 w-5" />
-                {pick(lang, ar, en)}
-              </button>
-            ))}
-          </nav>
-          {tab === 'exams' && <ExamAdmin embedded onBack={onBack} />}
-          {tab === 'upload' && <UploadTab lang={lang} onSaved={() => setTab('exams')} />}
-          {tab === 'students' && <StudentsTab lang={lang} />}
-          {tab === 'results' && <ResultsTab lang={lang} />}
-        </>
+              </section>
+            )}
+          </div>
+          <div className="min-w-0 rounded-3xl border border-ink/10 bg-paper/65 p-3 sm:p-5">
+            {tab === 'exams' && <ExamAdmin embedded onBack={onBack} />}
+            {tab === 'upload' && <UploadTab lang={lang} onSaved={() => setTab('exams')} />}
+            {tab === 'students' && <StudentsTab lang={lang} cloud={cloud} />}
+            {tab === 'results' && <ResultsTab lang={lang} cloud={cloud} />}
+          </div>
+        </div>
       )}
     </div>
   )

@@ -1,10 +1,10 @@
 /**
- * Students on this device, and which exams the teacher gave them. Local only (localStorage):
- * a first name or nickname is enough, and nothing here is ever sent to a server.
+ * Device profiles and the current signed-in account's roster and exam assignments.
  *
  * { students: [{ id, name, examIds: [], activeExamId }], activeId }
  */
 import { useEffect, useState } from 'react'
+import { getWorkspace, updateWorkspace, useWorkspace } from './teacherWorkspace'
 
 const KEY = 'hurouf.students.v1'
 const listeners = new Set()
@@ -32,58 +32,72 @@ function write(next) {
   listeners.forEach((fn) => fn(next))
 }
 
+export function getLocalStudents() { return state }
+
 export function getStudents() {
-  return state
+  const cloud = getWorkspace()
+  return cloud.account ? cloud.data.roster : state
 }
 
 export function getActiveStudent() {
-  return state.students.find((s) => s.id === state.activeId) || null
+  const roster = getStudents()
+  return roster.students.find((s) => s.id === roster.activeId) || null
 }
 
 export function useStudents() {
+  const cloud = useWorkspace()
   const [value, setValue] = useState(state)
   useEffect(() => {
     listeners.add(setValue)
     setValue(state)
     return () => listeners.delete(setValue)
   }, [])
-  return value
+  return cloud.account ? cloud.data.roster : value
+}
+
+function changeRoster(change) {
+  if (getWorkspace().account) return updateWorkspace(data => ({ ...data, roster: change(data.roster) }))
+  write(change(state))
+  return true
 }
 
 export function addStudent(name) {
   const clean = String(name || '').trim().slice(0, 40)
   if (!clean) return null
   const student = { id: uid(), name: clean, examIds: [], activeExamId: null }
-  write({ students: [...state.students, student], activeId: state.activeId || student.id })
-  return student
+  return changeRoster(roster => ({ students: [...roster.students, student], activeId: roster.activeId || student.id })) ? student : null
 }
 
 export function removeStudent(id) {
-  const students = state.students.filter((s) => s.id !== id)
-  write({ students, activeId: state.activeId === id ? students[0]?.id || null : state.activeId })
+  changeRoster(roster => {
+    const students = roster.students.filter(s => s.id !== id)
+    return { students, activeId: roster.activeId === id ? students[0]?.id || null : roster.activeId }
+  })
 }
 
 export function setActiveStudent(id) {
-  write({ ...state, activeId: id })
+  changeRoster(roster => roster.students.some(student => student.id === id) ? { ...roster, activeId: id } : roster)
 }
 
 /** Give an exam to a student (or take it back). The first exam given becomes the active one. */
 export function toggleAssignment(studentId, examId) {
-  write({
-    ...state,
-    students: state.students.map((s) => {
+  const assigned = !getStudents().students.find(student => student.id === studentId)?.examIds.includes(examId)
+  changeRoster(roster => ({
+    ...roster,
+    students: roster.students.map((s) => {
       if (s.id !== studentId) return s
       const has = s.examIds.includes(examId)
-      const examIds = has ? s.examIds.filter((id) => id !== examId) : [...s.examIds, examId]
-      const activeExamId = has && s.activeExamId === examId ? examIds[0] || null : s.activeExamId || (has ? null : examId)
+      if (has === assigned) return s
+      const examIds = assigned ? [...s.examIds, examId] : s.examIds.filter(id => id !== examId)
+      const activeExamId = !assigned && s.activeExamId === examId ? examIds[0] || null : s.activeExamId || (assigned ? examId : null)
       return { ...s, examIds, activeExamId }
     }),
-  })
+  }))
 }
 
 export function setActiveExam(studentId, examId) {
-  write({
-    ...state,
-    students: state.students.map((s) => (s.id === studentId ? { ...s, activeExamId: examId, examIds: s.examIds.includes(examId) ? s.examIds : [...s.examIds, examId] } : s)),
-  })
+  changeRoster(roster => ({
+    ...roster,
+    students: roster.students.map((s) => (s.id === studentId ? { ...s, activeExamId: examId, examIds: s.examIds.includes(examId) ? s.examIds : [...s.examIds, examId] } : s)),
+  }))
 }

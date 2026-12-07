@@ -1,6 +1,6 @@
 /**
- * Who is using the app on this device: a teacher (username + password) or a student
- * (a profile card the teacher manages, no password). Local only: there is no server.
+ * Cloud teacher and student sessions are restored from server cookies. Device-only
+ * profiles are kept separately for offline practice.
  *
  *   hurouf.accounts.v1  { teachers: [{ id, username, salt, hash, scheme, createdAt }],
  *                          progressOwner, migrated }
@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react'
 import { addStudent, getStudents, setActiveStudent } from './students'
+import { flushWorkspace, setWorkspaceAccount } from './teacherWorkspace'
 
 const ACCOUNTS_KEY = 'hurouf.accounts.v1'
 const SESSION_KEY = 'hurouf.session.v1'
@@ -140,6 +141,7 @@ function saveAccounts(next) {
 
 function saveSession(next) {
   session = next
+  setWorkspaceAccount(next?.cloud ? { role: next.role, id: next.id } : null)
   if (next && !next.cloud) writeJson(SESSION_KEY, next)
   else localStorage.removeItem(SESSION_KEY)
   emit()
@@ -210,9 +212,18 @@ export async function restoreTeacherSession() {
   if (session !== previous || status.mode !== 'cloud') return
   if (status.teacher) {
     enterTeacher(status.teacher, true)
-    return true
+    return 'teacher'
   }
   if (!status.error && session?.role === 'teacher') saveSession(null)
+  try {
+    const response = await fetch('/api/student-accounts', { signal: AbortSignal.timeout(8000) })
+    if (session !== previous || !response.ok) return
+    const { student } = await response.json()
+    if (session === previous && student) {
+      saveSession({ role: 'student', id: student.id, name: student.name, cloud: true })
+      return 'student'
+    }
+  } catch { /* device profiles remain usable */ }
 }
 
 export async function submitCloudTeacher(action, username, password) {
@@ -230,6 +241,36 @@ export async function submitCloudTeacher(action, username, password) {
   } catch {
     return { error: 'unavailable' }
   }
+}
+
+export async function loginCloudStudent(username, password) {
+  try {
+    const response = await fetch('/api/student-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'login', username, password }),
+      signal: AbortSignal.timeout(18000),
+    })
+    const result = await response.json()
+    if (!response.ok || !result.student) return { error: result.error || 'unavailable' }
+    const { student } = result
+    const reload = swapProgressTo(student.id)
+    saveSession({ role: 'student', id: student.id, name: student.name, cloud: true })
+    return { student, reload }
+  } catch { return { error: 'unavailable' } }
+}
+
+export async function createStudentCredentials(studentId, username, password) {
+  if (session?.role !== 'teacher' || !session.cloud) return { error: 'teacher_required' }
+  const owner = session.id
+  try {
+    if (!await flushWorkspace() || session?.id !== owner) return { error: 'unavailable' }
+    const response = await fetch('/api/student-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'create', owner, studentId, username, password }),
+      signal: AbortSignal.timeout(18000),
+    })
+    return await response.json()
+  } catch { return { error: 'unavailable' } }
 }
 
 /** First teacher, or another one. `pin`: the old teacher PIN, which then becomes the password. */
@@ -294,7 +335,9 @@ export function addAndLogInStudent(name) {
 
 export async function logOut() {
   if (session?.cloud) {
-    const response = await fetch('/api/teachers', { method: 'DELETE', signal: AbortSignal.timeout(8000) })
+    if (!await flushWorkspace()) throw Error('Unsynced changes')
+    const endpoint = session.role === 'teacher' ? '/api/teachers' : '/api/student-accounts'
+    const response = await fetch(endpoint, { method: 'DELETE', signal: AbortSignal.timeout(8000) })
     if (!response.ok) throw Error('Teacher sign out failed')
   }
   try {

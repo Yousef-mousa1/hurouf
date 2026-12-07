@@ -2,29 +2,30 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { neon } from '@neondatabase/serverless'
 
-const deriveKey = promisify(scrypt)
-const cookieName = 'hurouf_teacher_session'
+export const deriveKey = promisify(scrypt)
+export const cookieName = 'hurouf_teacher_session'
+export const studentCookie = 'hurouf_student_session'
 const sessionDays = 7
-const sessionSeconds = sessionDays * 24 * 60 * 60
-const hash = (value) => createHash('sha256').update(value).digest('hex')
+export const sessionSeconds = sessionDays * 24 * 60 * 60
+export const hash = (value) => createHash('sha256').update(value).digest('hex')
 
-async function readInput(req) {
+export async function readInput(req, max = 4096) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw Error('Expected JSON')
   if (req.body !== undefined) {
-    if (Buffer.byteLength(JSON.stringify(req.body)) > 4096) throw Error('Input too large')
+    if (Buffer.byteLength(JSON.stringify(req.body)) > max) throw Error('Input too large')
     return req.body
   }
   const chunks = []
   let length = 0
   for await (const chunk of req) {
     length += chunk.length
-    if (length > 4096) throw Error('Input too large')
+    if (length > max) throw Error('Input too large')
     chunks.push(chunk)
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export function createTeacherAuth(env = process.env) {
+export function createTeacherDatabase(env = process.env) {
   const hosted = Boolean(env.VERCEL)
   const database = env.DATABASE_URL || env.POSTGRES_URL
   const sql = database ? neon(database) : null
@@ -51,6 +52,25 @@ export function createTeacherAuth(env = process.env) {
         count INTEGER NOT NULL,
         PRIMARY KEY (subject, window_start)
       )`,
+      sql`CREATE TABLE IF NOT EXISTS hurouf_teacher_workspaces (
+        teacher_id UUID PRIMARY KEY REFERENCES hurouf_teachers(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        data JSONB NOT NULL
+      )`,
+      sql`CREATE TABLE IF NOT EXISTS hurouf_student_accounts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        teacher_id UUID NOT NULL REFERENCES hurouf_teachers(id) ON DELETE CASCADE,
+        student_id TEXT NOT NULL,
+        username TEXT UNIQUE NOT NULL,
+        salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        UNIQUE(teacher_id, student_id)
+      )`,
+      sql`CREATE TABLE IF NOT EXISTS hurouf_student_sessions (
+        token_hash TEXT PRIMARY KEY,
+        account_id UUID NOT NULL REFERENCES hurouf_student_accounts(id) ON DELETE CASCADE,
+        expires_at TIMESTAMPTZ NOT NULL
+      )`,
     ]).catch(error => {
       schema = undefined
       throw error
@@ -58,42 +78,56 @@ export function createTeacherAuth(env = process.env) {
     return schema
   }
 
-  function send(res, status, body) {
-    res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
-    res.end(JSON.stringify(body))
-  }
+  return { sql, hosted, prepareSchema }
+}
 
-  function sessionCookie(req, res, token, seconds) {
-    const secure = hosted || req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted
-    res.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`)
-  }
+export function send(res, status, body) {
+  res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
+  res.end(JSON.stringify(body))
+}
 
+export function getSessionHash(req, name = cookieName) {
+  const cookies = req.headers.cookie || ''
+  const token = cookies.match(new RegExp(`(?:^|;\\s*)${name}=([a-f0-9]{64})(?=;|$)`))?.[1]
+  return token ? hash(token) : null
+}
+
+export function makeSessionCookie(req, name, token, seconds, hosted) {
+  const secure = hosted || req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted
+  return `${name}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
+}
+
+export async function findTeacher(sql, tokenHash) {
+  const [teacher] = await sql`
+    SELECT t.id, t.username FROM hurouf_teacher_sessions s
+    JOIN hurouf_teachers t ON t.id = s.teacher_id
+    WHERE s.token_hash = ${tokenHash} AND s.expires_at > now()
+  `
+  return teacher
+}
+
+export function createTeacherAuth(env = process.env) {
+  const { sql, hosted, prepareSchema } = createTeacherDatabase(env)
   return async (req, res) => {
     if (!sql) return send(res, hosted ? 503 : 200, hosted
       ? {mode: 'cloud', error: 'unavailable'} : {mode: 'local'})
-    const cookies = req.headers.cookie || ''
-    const token = cookies.match(new RegExp(`(?:^|;\\s*)${cookieName}=([a-f0-9]{64})(?=;|$)`))?.[1]
+    const tokenHash = getSessionHash(req)
     const method = req.method
     if (!['GET', 'POST', 'DELETE'].includes(method)) return send(res, 405, {error: 'method'})
     if (method !== 'GET' && req.headers['sec-fetch-site'] === 'cross-site') {
       return send(res, 403, {error: 'origin'})
     }
-    if (method === 'GET' && !token) return send(res, 200, {mode: 'cloud', teacher: null})
+    if (method === 'GET' && !tokenHash) return send(res, 200, {mode: 'cloud', teacher: null})
 
     try {
       await prepareSchema()
-      const tokenHash = token ? hash(token) : null
       if (method === 'GET') {
-        const [teacher] = await sql`
-          SELECT t.id, t.username FROM hurouf_teacher_sessions s
-          JOIN hurouf_teachers t ON t.id = s.teacher_id
-          WHERE s.token_hash = ${tokenHash} AND s.expires_at > now()
-        `
+        const teacher = await findTeacher(sql, tokenHash)
         return send(res, 200, {mode: 'cloud', teacher: teacher || null})
       }
       if (method === 'DELETE') {
         if (tokenHash) await sql`DELETE FROM hurouf_teacher_sessions WHERE token_hash = ${tokenHash}`
-        sessionCookie(req, res, '', 0)
+        res.setHeader('Set-Cookie', makeSessionCookie(req, cookieName, '', 0, hosted))
         return send(res, 200, {mode: 'cloud'})
       }
 
@@ -141,7 +175,10 @@ export function createTeacherAuth(env = process.env) {
         sql`INSERT INTO hurouf_teacher_sessions (token_hash, teacher_id, expires_at)
           VALUES (${hash(newToken)}, ${teacher.id}, now() + make_interval(days => ${sessionDays}))`,
       ])
-      sessionCookie(req, res, newToken, sessionSeconds)
+      res.setHeader('Set-Cookie', [
+        makeSessionCookie(req, cookieName, newToken, sessionSeconds, hosted),
+        makeSessionCookie(req, studentCookie, '', 0, hosted),
+      ])
       return send(res, input.action === 'register' ? 201 : 200, {mode: 'cloud', teacher})
     } catch (error) {
       console.error('[teacher accounts]', error.code || error.name)

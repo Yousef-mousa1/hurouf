@@ -1,13 +1,15 @@
 /**
- * Exam attempts on this device, for the teacher's results tables. Local only.
+ * Exam attempts for the teacher's workspace and device-only practice.
  *
  * Attempt: { id, examId, examTitle, studentId, studentName, at, seconds, correct, total,
  *            answers: [{ questionId, prompt, type, correct, seconds }] }
  */
+import { addCloudAttempt, getWorkspace, useWorkspace } from './teacherWorkspace'
+
 const KEY = 'hurouf.examAttempts.v1'
 const MAX = 300
 
-export function listAttempts() {
+export function listLocalAttempts() {
   try {
     const list = JSON.parse(localStorage.getItem(KEY))
     return Array.isArray(list) ? list : []
@@ -16,10 +18,20 @@ export function listAttempts() {
   }
 }
 
+export function useAttempts() {
+  const cloud = useWorkspace()
+  return cloud.account ? cloud.data.attempts : listLocalAttempts()
+}
+
 export function saveAttempt(attempt) {
   const entry = { id: `at_${Math.random().toString(36).slice(2, 9)}`, at: new Date().toISOString(), ...attempt }
+  const cloud = getWorkspace()
+  if (cloud.account) {
+    addCloudAttempt(entry)
+    return entry
+  }
   try {
-    localStorage.setItem(KEY, JSON.stringify([entry, ...listAttempts()].slice(0, MAX)))
+    localStorage.setItem(KEY, JSON.stringify([entry, ...listLocalAttempts()].slice(0, MAX)))
   } catch {
     /* storage full: the exam still finishes */
   }

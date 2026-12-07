@@ -7,6 +7,8 @@ import elevenlabsPlugin from './back/scripts/elevenlabsPlugin.js'
 import ocrAssetsPlugin from './back/scripts/ocrAssetsPlugin.js'
 import mentorPlugin from './back/scripts/mentorPlugin.js'
 import { createTeacherAuth } from './back/teacherAuth.js'
+import { createTeacherWorkspace } from './back/teacherWorkspace.js'
+import { createStudentAuth } from './back/studentAuth.js'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 const frontRoot = fileURLToPath(new URL('./front/', import.meta.url))
@@ -17,6 +19,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, projectRoot, '')
   const mountTeachers = (server) => {
     server.middlewares.use('/api/teachers', createTeacherAuth(env))
+    server.middlewares.use('/api/teacher-workspace', createTeacherWorkspace(env))
+    server.middlewares.use('/api/student-accounts', createStudentAuth(env))
   }
   return {
     root: frontRoot,

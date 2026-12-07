@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS = {
   onboarded: false,
   characterId: 'noor',
   themeId: 'meadow',
+  appearance: 'light',
   textScale: 1.05,
   readingMode: 'normal',
   syllables: true,

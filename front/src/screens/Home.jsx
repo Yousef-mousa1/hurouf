@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import { BookOpen, Languages, Check, ClipboardCheck, FileUp, Flower2, Moon, Move, PenLine, Play, ShieldCheck, SlidersHorizontal, Snowflake, Sparkles, Star, UserRound, Volume2, VolumeX, Wind, Clapperboard, GraduationCap, LogOut } from 'lucide-react'
+import { BookOpen, Languages, Check, ClipboardCheck, FileUp, Flower2, Moon, Move, PenLine, Play, SlidersHorizontal, Snowflake, Sparkles, Star, UserRound, Volume2, VolumeX, Wind, Clapperboard, GraduationCap, LogOut } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useApp } from '../context/AppContext'
 import CharacterStage from '../components/ui/CharacterStage'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import Illustration from '../components/art/Illustration'
 import IconButton from '../components/ui/IconButton'
-import VoiceAssistant from '../components/voice/VoiceAssistant'
 import CameraMonitor from '../components/perception/CameraMonitor'
 import { pick, useI18n } from '../i18n/useI18n'
 import { cn } from '../lib/utils'
@@ -16,12 +16,13 @@ const STAGE_ICONS = [Sparkles, Wind, Flower2, BookOpen, Moon, Check]
  * Child home: one warm greeting, one clear "continue" action, and a visual journey map.
  * Everything is icon-first; tiles keep their imagery even when a child cannot read.
  */
-export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, onExam, onWriting, onFocus, onBreak, onParent, onTeacher, onOpenSettings, onLogOut, onTeacherSignup, session }) {
-  const { settings, updateSettings, progress, nextLesson, journey, say, playMoment, sfx, speaking, getLessonById } = useApp()
+export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, onExam, onWriting, onFocus, onBreak, onTeacher, onOpenSettings, onLogOut, onTeacherSignup, session }) {
+  const { settings, updateSettings, progress, nextLesson, journey, playMoment, sfx, speaking, getLessonById } = useApp()
   const { t, lang, setLang } = useI18n()
   const lesson = nextLesson?.lesson
   const completed = progress.completed || {}
-  const lastExam = progress.exams?.[0] || null
+  const cloudStudent = session?.cloud && session.role === 'student'
+  const lastExam = session?.cloud && session.role === 'teacher' ? null : progress.exams?.[0] || null
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -40,7 +41,7 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
 
   return (
     <div className="relative mx-auto flex min-h-[100svh] w-full max-w-7xl flex-col px-4 pb-28 pt-4 sm:px-7 sm:pb-8">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-ink/10 bg-paper/90 p-3 shadow-soft sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="flex h-12 w-12 items-center justify-center rounded-[1.3rem] border border-ink/[0.05] bg-paper/85 text-mintDeep shadow-soft">
             <Sparkles className="h-6 w-6" />
@@ -95,9 +96,7 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
           <IconButton label={t('home.settings')} size="sm" icons={['palette']} onClick={onOpenSettings} tone="paper">
             <SlidersHorizontal className="h-5 w-5" strokeWidth={1.8} />
           </IconButton>
-          <IconButton label={t('home.parents')} voice={t('home.parentsVoice')} size="sm" icons={['lock']} onClick={onParent} tone="lilac">
-            <ShieldCheck className="h-5 w-5" strokeWidth={1.8} />
-          </IconButton>
+          <ThemeToggle />
           {onTeacherSignup && (
             <button type="button" onClick={onTeacherSignup} className="focus-ring min-h-12 rounded-full bg-mint/60 px-3 text-xs font-bold text-ink">
               {pick(lang, 'تسجيل كمدرس', 'Register as a teacher')}
@@ -114,21 +113,12 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
               <LogOut className="h-5 w-5 ltr:rotate-180" strokeWidth={1.8} />
             </IconButton>
           )}
-          <VoiceAssistant
-            compact
-            onCommand={(commandId) => {
-              if (commandId === 'repeat') say({ text: t('home.cmdRepeat'), icons: ['ear', 'sparkles'] })
-              else if (commandId === 'slower') say({ text: t('home.cmdSlower'), icons: ['wind', 'ear'], rate: 0.58 })
-              else if (commandId === 'simpler') say({ text: t('home.cmdSimpler'), icons: ['image', 'book'] })
-              else say({ text: t('home.cmdConfused'), icons: ['heart', 'smile'] })
-            }}
-          />
         </div>
       </header>
 
-      <main className="mt-3 grid flex-1 grid-cols-1 items-center gap-4 lg:grid-cols-[0.85fr_1.15fr] lg:gap-8 [&>*]:min-w-0">
+      <main className="mt-5 grid flex-1 grid-cols-1 items-center gap-4 lg:grid-cols-[0.85fr_1.15fr] lg:gap-8 [&>*]:min-w-0">
         <CharacterStage
-          className="min-h-[300px] lg:min-h-[480px]"
+          className="min-h-[220px] rounded-3xl border border-ink/10 bg-paper/50 sm:min-h-[300px] lg:min-h-[480px]"
           characterClassName="max-w-[330px] lg:max-w-[430px]"
           wave={!speaking}
           expression="happy"
@@ -148,7 +138,7 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
             className="focus-ring group relative w-full overflow-hidden rounded-[2.4rem] border border-ink/[0.06] bg-paper/85 p-4 text-start shadow-soft transition-all duration-500 ease-calm hover:-translate-y-0.5 hover:shadow-lift sm:p-5"
           >
             <span
-              className="absolute inset-0 opacity-70"
+              className={cn('absolute inset-0', settings.appearance === 'dark' ? 'opacity-15' : 'opacity-70')}
               style={{
                 backgroundImage: `radial-gradient(120% 90% at 85% 15%, ${
                   lesson?.color === 'sky' ? '#C9E1EE' : lesson?.color === 'green' ? '#D5E8CB' : lesson?.color === 'lilac' ? '#DED0EC' : lesson?.color === 'sun' ? '#F6E4A4' : '#F8D9B8'
@@ -245,9 +235,9 @@ export default function Home({ onOpenLesson, onUpload, onAvatar, onRealAvatar, o
                 <ClipboardCheck className="h-7 w-7" strokeWidth={1.8} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-ink">{t('home.quiz')}</span>
+                <span className="block text-sm font-bold text-ink">{cloudStudent ? pick(lang, 'امتحاناتي', 'My exams') : t('home.quiz')}</span>
                 <span className="mt-0.5 block text-[11px] leading-relaxed text-inkSoft">
-                  {t('home.quizHint')}
+                  {cloudStudent ? pick(lang, 'الامتحانات اللي مدرسك عيّنها لك', 'Exams assigned by your teacher') : t('home.quizHint')}
                 </span>
               </span>
               {lastExam && (

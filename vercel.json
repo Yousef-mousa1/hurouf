@@ -47,6 +47,21 @@
     { "source": "/mentor/api/transcribe", "destination": "/api/hosted-speech" },
     { "source": "/mentor/api/voice", "destination": "/api/mentor/voice" },
     { "source": "/adam-lesson-voice", "destination": "/api/mentor/voice" },
-    { "source": "/gemini-tts", "destination": "/api/gemini-tts" }
+    { "source": "/gemini-tts", "destination": "/api/gemini-tts" },
+    { "source": "/teacher/:section", "destination": "/index.html" },
+    { "source": "/lessons/:id", "destination": "/index.html" },
+    { "source": "/welcome", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/books", "destination": "/index.html" },
+    { "source": "/lessons", "destination": "/index.html" },
+    { "source": "/exams", "destination": "/index.html" },
+    { "source": "/exam-admin", "destination": "/index.html" },
+    { "source": "/teacher", "destination": "/index.html" },
+    { "source": "/writing", "destination": "/index.html" },
+    { "source": "/focus", "destination": "/index.html" },
+    { "source": "/break", "destination": "/index.html" },
+    { "source": "/progress", "destination": "/index.html" },
+    { "source": "/characters", "destination": "/index.html" },
+    { "source": "/live-avatar", "destination": "/index.html" }
   ]
 }

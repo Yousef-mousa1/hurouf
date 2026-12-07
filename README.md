@@ -121,9 +121,15 @@ with each request. Local development still uses the Python Whisper worker when c
 On Vercel, connect a Neon Postgres database and make its production `DATABASE_URL`
 available to the server. `/api/teachers` initializes the teacher and session tables on
 the first database-backed request. Teachers can register from the page header and sign
-in from another device. The server stores a salted password hash and uses an HTTP-only
-session cookie. With the local Vite server and no database, the existing device-only
-teacher accounts remain available. Student profiles and lesson progress stay in the browser.
+in from another device. The server stores salted password hashes and uses HTTP-only session cookies. With no
+database, the local Vite server still supports device-only profiles.
+
+The teacher workspace syncs students, assignments, exams, and exam attempts to Neon.
+From **Students**, create a username and password for a student, then assign an exam.
+The student signs in using **Sign in to a student account** and sees only their own
+assignments. Device-only data can be copied into a teacher's account from the dashboard.
+General reading progress and focus games still use device storage. Direct links include
+`/teacher/students`, `/teacher/results`, and `/exams`.
 
 ## What is in the prototype
 

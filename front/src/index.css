@@ -5,8 +5,58 @@
 @tailwind utilities;
 
 :root {
+  --color-cream: 250 243 230;
+  --color-paper: 255 251 242;
+  --color-sand: 242 231 212;
+  --color-ink: 52 68 62;
+  --color-inkSoft: 101 117 109;
+  --color-inkFaint: 141 154 147;
+  --color-sky: 201 225 238;
+  --color-skyDeep: 110 159 184;
+  --color-mint: 213 232 203;
+  --color-mintDeep: 109 158 120;
+  --color-peach: 248 217 184;
+  --color-peachDeep: 201 138 91;
+  --color-coral: 239 165 142;
+  --color-coralDeep: 200 111 92;
+  --color-lilac: 222 208 236;
+  --color-lilacDeep: 141 119 166;
+  --color-sun: 246 228 164;
+  --color-sunDeep: 196 160 74;
+  --color-blush: 246 227 222;
+  --color-teal: 167 213 203;
+  --color-tealDeep: 79 140 128;
   --text-scale: 1;
   --font-reading: 'Readex Pro', 'Tajawal', system-ui, sans-serif;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-cream: 15 23 32;
+  --color-paper: 29 41 53;
+  --color-sand: 36 49 61;
+  --color-ink: 240 247 251;
+  --color-inkSoft: 191 208 220;
+  --color-inkFaint: 156 181 196;
+  --color-sky: 45 71 95;
+  --color-skyDeep: 138 190 218;
+  --color-mint: 44 73 63;
+  --color-mintDeep: 88 147 116;
+  --color-peach: 78 56 43;
+  --color-peachDeep: 255 182 138;
+  --color-coral: 101 57 51;
+  --color-coralDeep: 255 161 148;
+  --color-lilac: 59 52 85;
+  --color-lilacDeep: 199 174 236;
+  --color-sun: 86 71 39;
+  --color-sunDeep: 235 199 116;
+  --color-blush: 65 48 50;
+  --color-teal: 46 87 83;
+  --color-tealDeep: 127 198 181;
+}
+
+html[data-theme='dark'] body {
+  background-image: radial-gradient(52rem 32rem at 90% 0%, #213c44 0%, transparent 65%);
 }
 
 * {
@@ -487,3 +537,43 @@ input[type='range'].calm-range::-moz-range-thumb {
   50% { transform: translateY(-3%) scale(1.02, 0.985); }
 }
 .freeze-motion .character-art img { animation: none !important; }
+
+@media (max-width: 639px) {
+  .results-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .results-table,
+  .results-table tbody,
+  .results-table tr {
+    display: block;
+  }
+
+  .results-table tr {
+    padding: 0.5rem 0;
+  }
+
+  .results-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 0.5rem;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  .results-table td[data-label]::before {
+    content: attr(data-label);
+    color: rgb(var(--color-inkFaint));
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .results-table td:not([data-label]) {
+    display: block;
+    text-align: start;
+  }
+}

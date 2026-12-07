@@ -10,12 +10,14 @@ import {
   createTeacher,
   hasOldTeacherPin,
   logInStudent,
+  loginCloudStudent,
   logInTeacher,
   readTeacherStatus,
   submitCloudTeacher,
   useAccounts,
 } from '../data/accounts'
 import Character from '../components/art/Character'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import { pick, useI18n } from '../i18n/useI18n'
 import { cn } from '../lib/utils'
 
@@ -38,7 +40,7 @@ const primary =
  * Who is using the app: a student (pick your card, no password) or a teacher (username and
  * password). Student profiles stay on this device.
  */
-export default function Login({ initialStep = 'role', onCancel, onTeacherReady } = {}) {
+export default function Login({ initialStep = 'role', onCancel, onTeacherReady, onStudentReady } = {}) {
   const { say, sfx } = useApp()
   const { lang, setLang } = useI18n()
   const L = (ar, en) => pick(lang, ar, en)
@@ -134,9 +136,28 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady }
     }
   }
 
+  const submitStudent = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setNote('')
+    try {
+      const outcome = await loginCloudStudent(username, password)
+      if (outcome.error) {
+        setNote(outcome.error === 'unavailable'
+          ? L('خدمة حسابات الطلاب مش متاحة دلوقتي.', 'Student sign-in is currently unavailable.')
+          : L('اسم المستخدم أو كلمة السر مش مظبوطين.', 'Check your username and password.'))
+        return
+      }
+      onStudentReady?.()
+      if (outcome.reload) window.location.reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="mx-auto flex min-h-[100svh] max-w-3xl flex-col px-4 pb-10 pt-6 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-ink/10 bg-paper p-4 shadow-soft sm:px-6">
         <div className="flex items-center gap-3">
           {step !== 'role' && (
             <button
@@ -158,6 +179,7 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady }
             {L('تسجيل كمدرس', 'Register as a teacher')}
           </button>
         )}
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
@@ -168,7 +190,7 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady }
         </button>
       </header>
 
-      <motion.main key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mt-8 flex-1">
+      <motion.main key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mt-5 flex-1 rounded-3xl border border-ink/10 bg-paper/80 p-4 sm:mt-8 sm:p-7">
         {step === 'role' && (
           <>
             <h1 className="text-center font-display text-3xl font-bold text-ink">{L('أهلاً بيك!', 'Welcome!')}</h1>
@@ -201,6 +223,9 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady }
         {step === 'student' && (
           <>
             <h1 className="text-center font-display text-2xl font-bold text-ink">{L('اختار الكارت بتاعك', 'Pick your card')}</h1>
+            <button type="button" onClick={() => go('student-account')} className={cn(primary, 'mx-auto mt-4 flex max-w-md')}>
+              {L('دخول بحساب الطالب', 'Sign in to a student account')}
+            </button>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {students.map((student) => (
                 <button
@@ -248,6 +273,22 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady }
             <button type="submit" className={primary} disabled={!newName.trim()}>
               <UserRound className="h-5 w-5" /> {L('يلا نبدأ', "Let's start")}
             </button>
+          </form>
+        )}
+
+        {step === 'student-account' && (
+          <form className="mx-auto mt-2 max-w-md space-y-4" onSubmit={submitStudent}>
+            <h1 className="text-center font-display text-2xl font-bold text-ink">{L('دخول الطالب', 'Student sign-in')}</h1>
+            <p className="text-center text-sm text-inkSoft">{L('استخدم اسم المستخدم وكلمة السر اللي استلمتهم من مدرسك.', 'Use the username and password your teacher gave you.')}</p>
+            <label className="block">
+              <span className="mb-1 block text-sm text-inkSoft">{L('اسم المستخدم', 'Username')}</span>
+              <input autoComplete="username" maxLength={40} className={field} value={username} onChange={event => setUsername(event.target.value)} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm text-inkSoft">{L('كلمة السر', 'Password')}</span>
+              <input type="password" autoComplete="current-password" maxLength={128} className={field} value={password} onChange={event => setPassword(event.target.value)} />
+            </label>
+            <button type="submit" disabled={busy || !username.trim() || !password} className={primary}>{L('دخول الطالب', 'Sign in as student')}</button>
           </form>
         )}
 

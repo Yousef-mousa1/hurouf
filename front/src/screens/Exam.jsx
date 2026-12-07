@@ -7,6 +7,7 @@ import VoiceAssistant from '../components/voice/VoiceAssistant'
 import Illustration from '../components/art/Illustration'
 import { buildExam, examTitle } from '../data/exams'
 import { toExamQuestions, useCustomExams } from '../data/customExams'
+import { useWorkspace } from '../data/teacherWorkspace'
 import { getActiveStudent } from '../data/students'
 import { saveAttempt } from '../data/examResults'
 import LetterTrace from '../components/writing/LetterTrace'
@@ -34,6 +35,8 @@ export default function Exam({ onBack }) {
     () => journey.map((node) => getLessonById(node.lessonId)).filter(Boolean),
     [journey, getLessonById],
   )
+  const workspace = useWorkspace()
+  const cloudStudent = workspace.account?.role === 'student'
   const customExams = useCustomExams()
   const readyCustom = useMemo(
     () => customExams.filter((exam) => toExamQuestions(exam, settings.language).length),
@@ -46,7 +49,7 @@ export default function Exam({ onBack }) {
     return active && readyCustom.some((exam) => exam.id === active) ? active : null
   })
   const questionStart = useRef(Date.now())
-  const examChoice = chosen || (readyCustom.length ? null : 'lessons')
+  const examChoice = chosen || (readyCustom.length || cloudStudent ? null : 'lessons')
   const customExam = readyCustom.find((exam) => exam.id === examChoice) || null
   const questions = useMemo(
     () =>
@@ -120,7 +123,7 @@ export default function Exam({ onBack }) {
         seconds: allResults.reduce((sum, item) => sum + (item.seconds || 0), 0),
         correct: correctCount,
         total,
-        answers: allResults.map(({ questionId, prompt, type, correct, seconds }) => ({ questionId, prompt, type, correct, seconds })),
+        answers: allResults.map(({ questionId, prompt, type, correct, seconds, chosenId }) => ({ questionId, prompt, type, correct, seconds, chosenId })),
       })
     }
     playMoment(
@@ -196,10 +199,20 @@ export default function Exam({ onBack }) {
     setChosen(id)
   }
 
+  if (cloudStudent && !readyCustom.length) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-8">
+        <button type="button" onClick={onBack} className="focus-ring min-h-12 rounded-xl bg-paper px-4">{L('رجوع', 'Back')}</button>
+        <h1 className="mt-6 text-xl font-bold">{L('امتحاناتي', 'My exams')}</h1>
+        <p className="mt-3 text-inkSoft">{L('المدرس لسه ما عيّنش لك امتحانات.', 'Your teacher has not assigned any exams yet.')}</p>
+      </main>
+    )
+  }
+
   if (!examChoice) {
     const lessonQuestions = buildExam(lessons).length
     const choices = [
-      ...(lessonQuestions ? [{ id: 'lessons', title: examTitle(lessons, settings.language), count: lessonQuestions, icon: BookOpen }] : []),
+      ...(!cloudStudent && lessonQuestions ? [{ id: 'lessons', title: examTitle(lessons, settings.language), count: lessonQuestions, icon: BookOpen }] : []),
       ...readyCustom.map((exam) => ({ id: exam.id, title: exam.title, count: toExamQuestions(exam).length, icon: ClipboardList })),
     ]
     return (
