@@ -48,7 +48,7 @@ export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = '.
   }
   const transcribeWav = transcribe ?? (async (audio, language, signal) => {
     const response = await fetch(endpoint + '?lang=' + encodeURIComponent(language), {
-      body: audio, method: 'POST', signal, headers: {'content-type': 'audio/wav'},
+      body: audio, method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), headers: {'content-type': 'audio/wav'},
     });
     if (!response.ok) throw Error('Transcription failed');
     return (await response.json()).text;
@@ -90,7 +90,7 @@ export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = '.
       try {
         const text = await transcribeWav(wav(utterance, rate), language, request.signal);
         if (!request.signal.aborted && !hear(text)) listen(language, hear, unavailable, speechStarted);
-      } catch {
+      } catch (error) {
         if (!request.signal.aborted) unavailable(error);
       }
     };

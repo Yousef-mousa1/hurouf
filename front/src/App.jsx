@@ -324,7 +324,7 @@ function Shell() {
       />
 
       <CharacterRegistrySync />
-      {settings.onboarded && (
+      {(settings.onboarded || (session.cloud && session.role === 'student')) && (
         <AlwaysOnCompanion
           screen={screen}
           onNavigate={(target) => {

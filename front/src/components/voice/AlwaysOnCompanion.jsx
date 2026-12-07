@@ -209,7 +209,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       const replyLang = getCharacter(characterId || settings.characterId).fixedLang || spoke
       console.debug('[companion] heard', { text, heardLang, replyLang, characterId })
       logDecision('perception', lang === 'en' ? `Heard: "${text}"` : `سمع الطفل يقول: «${text}»`, { source: 'wake-word' })
-      const result = await handleUtterance({ text, lang: replyLang, context: context(), history: historyRef.current })
+      const result = await handleUtterance({ text, lang: replyLang, context: context(), history: historyRef.current, signal: AbortSignal.timeout(12000) })
       console.debug('[companion] reply', { source: result.source, agent: result.agent, reply: result.reply })
       historyRef.current = [...historyRef.current, { child: text, reply: result.reply }].slice(-6)
       logDecision(
@@ -236,6 +236,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   )
 
   handlersRef.current = {
+    speechConfig,
     onWake: (name, heardLang) => {
       setPhase('awake')
       setHeard('')
@@ -278,6 +279,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
     const listener = createWakeListener({
       names,
       lang: speechLangs,
+      getConfig: () => handlersRef.current.speechConfig,
       onWake: (name, heardLang) => handlersRef.current.onWake?.(name, heardLang),
       onAwait: () => handlersRef.current.onAwait?.(),
       onHeard: (text, isFinal) => handlersRef.current.onHeard?.(text, isFinal),

@@ -21,13 +21,17 @@ export function transcriptionConfig() {
 
 /** Adapts on-device capture to the events consumed by the wake-word listener. */
 export class PlatformRecognition {
+  constructor(config = {}) {
+    this.config = config
+  }
+
   start() {
     this.stopped = false
     void this.connect()
   }
 
   async connect() {
-    const { localTranscription, browserTranscription, hostedTranscription } = await transcriptionConfig()
+    const { localTranscription, browserTranscription, hostedTranscription } = this.config
     if (!localTranscription && !browserTranscription && !hostedTranscription) {
       if (!this.stopped) this.startBrowser()
       return
@@ -68,7 +72,7 @@ export class PlatformRecognition {
         },
         (error) => {
           console.warn('[companion] Speech decoding failed:', error?.message)
-          this.fail('local-transcription')
+          this.fail(hostedTranscription ? 'network' : 'local-transcription')
         },
         () => this.onspeechstart?.(),
       )

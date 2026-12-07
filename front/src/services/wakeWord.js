@@ -23,6 +23,7 @@ export function wakeWordSupported() {
 export function createWakeListener({
   names = [],
   lang = 'ar-EG',
+  getConfig,
   onWake,
   onAwait,
   onUtterance,
@@ -112,7 +113,7 @@ export function createWakeListener({
   }
 
   const build = () => {
-    const rec = new Recognition()
+    const rec = new Recognition(getConfig?.())
     rec.lang = currentLang
     rec.continuous = true
     rec.interimResults = false
