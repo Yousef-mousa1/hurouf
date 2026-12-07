@@ -4,7 +4,7 @@
  */
 import { getCharacter } from '../data/characters'
 import { getSpeechUrl } from '../services/tts'
-import { drawTimedMouth, getMentorLessonSpeech } from './adamLessonVoice'
+import { drawMouthLevel, drawTimedMouth, getMentorLessonSpeech } from './adamLessonVoice'
 
 const W = 1280
 const H = 720
@@ -224,6 +224,58 @@ function buildScenes(lecture, lessons, fun) {
   return scenes
 }
 
+function nearbyPause(samples, expected, radius, min, max) {
+  const first = Math.max(min, expected - radius)
+  const last = Math.min(max, expected + radius)
+  let best = Math.max(first, Math.min(expected, last))
+  let score = Infinity
+  for (let at = first; at <= last; at += 128) {
+    let energy = 0
+    for (let i = Math.max(0, at - 192); i < Math.min(samples.length, at + 192); i += 8) {
+      energy += Math.abs(samples[i])
+    }
+    const cost = energy + Math.abs(at - expected) / radius * 0.3
+    if (cost >= score) continue
+    score = cost
+    best = at
+  }
+  return best
+}
+
+async function prepareGeminiNarration(ctx, slides, speaker, signal) {
+  const text = slides.map(({ slide }) => slide.text.trim().replace(/([^.!؟?])$/, '$1.')).join(' <short pause> ')
+  const response = await fetch('/gemini-tts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, speaker, approved: true }),
+    signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(65000)]),
+  })
+  if (!response.ok) throw new Error('gemini-narration')
+  const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+  if (buffer.duration < slides.length * 0.12) throw new Error('gemini-narration-too-short')
+  const samples = buffer.getChannelData(0)
+  const weights = slides.map(({ slide }) => strip(slide.text).length + 4)
+  const sum = weights.reduce((total, value) => total + value, 0)
+  const radius = Math.round(buffer.sampleRate * 0.65)
+  const minLength = Math.min(Math.round(buffer.sampleRate * 0.4), Math.floor(buffer.length / slides.length))
+  let consumedWeight = 0
+  let start = 0
+  for (const [index, scene] of slides.entries()) {
+    consumedWeight += weights[index]
+    const remaining = slides.length - index - 1
+    const end = remaining ? nearbyPause(samples, Math.round(buffer.length * consumedWeight / sum), radius,
+      start + minLength, buffer.length - minLength * remaining) : buffer.length
+    const segment = ctx.createBuffer(buffer.numberOfChannels, end - start, buffer.sampleRate)
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      segment.copyToChannel(buffer.getChannelData(channel).subarray(start, end), channel)
+    }
+    Object.assign(scene, {
+      voiced: true, voiceSec: segment.duration / RATE,
+      timeline: null, words: null, buffer: segment, engine: 'gemini',
+    })
+    start = end
+  }
+}
+
 /**
  * @param {object} lecture  from data/lectures.js
  * @param {{ lessonIds?: string[], canvas?: HTMLCanvasElement, still?: boolean,
@@ -256,30 +308,37 @@ export async function makeLectureVideo(lecture, options = {}) {
   const engines = new Set()
   let voiceIssue = null
   let restrictedSlides = false
+  let mentorError = null
+  const geminiSlides = []
   for (const [li, lesson] of lessons.entries()) {
     if (signal?.aborted) throw new Error('cancelled')
     report((li / lessons.length) * 0.35, 'نجهّز الصوت…')
     const slides = scenes.filter((s) => s.kind === 'slide' && s.lessonIndex === li)
     if (timedFace) {
-      if (voiceIssue) break
-      for (const scene of slides) {
-        const line = scene.slide.text.trim().replace(/([^.!؟?])$/, '$1.')
-        const ar = /\p{Script=Arabic}/u.test(line)
-        const keyword = scene.slide.keyword
-        const prompt = keyword ? (ar ? ` ركّز معايا على كلمة ${keyword}.` : ` Look at the word ${keyword}.`) : ''
-        try {
-          const speech = await getMentorLessonSpeech(ctxAudio, line + prompt, ar ? 'ar' : 'en', signal, speaker.id)
-          Object.assign(scene, speech, { voiced: true, voiceSec: speech.buffer.duration / RATE })
-          engines.add('elevenlabs')
-        } catch (error) {
-          if (signal?.aborted) throw error
-          if (error.message === 'mentor-content') {
-            restrictedSlides = true
-            continue
+      const needsTranslation = slides.some(({ slide }) => /\p{Script=Arabic}/u.test(slide.text) !== (speaker.fixedLang === 'ar'))
+      if (!mentorError && !needsTranslation) {
+        for (const scene of slides) {
+          const line = scene.slide.text.trim().replace(/([^.!؟?])$/, '$1.')
+          const lang = speaker.fixedLang
+          const keyword = scene.slide.keyword
+          const prompt = keyword ? (lang === 'ar' ? ` ركّز معايا على كلمة ${keyword}.` : ` Look at the word ${keyword}.`) : ''
+          try {
+            const speech = await getMentorLessonSpeech(ctxAudio, line + prompt, lang, signal, speaker.id)
+            Object.assign(scene, speech, { voiced: true, voiceSec: speech.buffer.duration / RATE, engine: 'elevenlabs' })
+          } catch (error) {
+            if (signal?.aborted) throw error
+            if (error.message === 'mentor-content') {
+              scene.restricted = true
+              restrictedSlides = true
+              continue
+            }
+            mentorError = error.message
+            break
           }
-          voiceIssue = error.message === 'mentor-quota' ? 'quota' : 'unavailable'
-          break
         }
+      }
+      if (mentorError || needsTranslation) {
+        geminiSlides.push(...slides.filter(scene => !scene.restricted))
       }
       continue
     }
@@ -310,6 +369,24 @@ export async function makeLectureVideo(lecture, options = {}) {
     })
     slides[0].buffer = buffer // played from the lesson's first slide
   }
+  const batches = []
+  let batchSize = 0
+  for (const scene of geminiSlides) {
+    const size = scene.slide.text.length + 16
+    if (!batches.length || batchSize + size > 1200) {
+      batches.push([])
+      batchSize = 0
+    }
+    batches.at(-1).push(scene)
+    batchSize += size
+  }
+  try {
+    for (const batch of batches) await prepareGeminiNarration(ctxAudio, batch, speaker.id, signal)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    voiceIssue = mentorError === 'mentor-quota' ? 'quota' : 'unavailable'
+  }
+  for (const scene of scenes) if (scene.engine) engines.add(scene.engine)
   let voiced = scenes.filter((s) => s.voiced).length
 
   // 2. Pictures.
@@ -402,7 +479,8 @@ export async function makeLectureVideo(lecture, options = {}) {
         ctx.globalAlpha = 1
       }
       if (timedFace) {
-        if (talking) drawTimedMouth(ctx, mouthOpen, timeline, voiceTime, x, y, w, h)
+        if (talking && timeline) drawTimedMouth(ctx, mouthOpen, timeline, voiceTime, x, y, w, h)
+        else if (talking) drawMouthLevel(ctx, mouthOpen, mouth, x, y, w, h)
       } else {
         part(mouthOpen, face?.parts?.mouth_open, mouth * 1.6)
         if (!still && blinkAt.some((b) => t >= b && t < b + 0.14)) part(eyesClosed, face?.parts?.eyes_closed, 1)
@@ -444,7 +522,7 @@ export async function makeLectureVideo(lecture, options = {}) {
 
     const speechLen = scene.voiced ? scene.voiceSec : durations[i] - padFor(scene)
     const voiceTime = (local - VOICE_LEAD) * RATE
-    const talking = scene.voiced && (timedFace ? voiceTime >= 0 && voiceTime < scene.buffer.duration : local < speechLen)
+    const talking = scene.voiced && (scene.timeline ? voiceTime >= 0 && voiceTime < scene.buffer.duration : local < speechLen)
     const anim = {}
     if (fun) {
       const appear = clamp01(t / 0.7)
@@ -543,7 +621,7 @@ export async function makeLectureVideo(lecture, options = {}) {
       const sum = lengths.reduce((a, b) => a + b, 0) || 1
       const ends = lengths.reduce((acc, n) => [...acc, (acc.at(-1) || 0) + n / sum], [])
       const share = local / speechLen
-      const current = timedFace && scene.voiced
+      const current = scene.words && scene.voiced
         ? scene.words.slice(0, words.length).findIndex((word) => word.start <= voiceTime && voiceTime <= word.end)
         : share > 1 ? -1 : ends.findIndex((end) => share <= end)
       const key = strip(slide.keyword || '')

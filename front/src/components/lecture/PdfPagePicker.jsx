@@ -161,7 +161,7 @@ export default function PdfPagePicker({ file, lang, selectedSpeaker, onChoose })
             )}
             {editedText.trim() && (
               <>
-                <p className="text-xs text-inkSoft">{L('الـPDF بيتقري على جهازك. هنبعت نص الشرح لعمل الصوت بس.', 'The PDF stays on this device. Only the narration text is sent for voice generation.')}</p>
+                <p className="text-xs text-inkSoft">{L('الـPDF بيبقى على جهازك. بنبعت نص الشرح لخدمة الصوت ElevenLabs أو Gemini.', 'The PDF stays on this device. The narration text is sent to ElevenLabs or Gemini for voice generation.')}</p>
                 <button type="button" onClick={() => onChoose({ ...page, text: editedText.trim(), count: book.count })}
                   className="focus-ring min-h-[72px] rounded-2xl bg-mint/75 px-4 font-bold text-ink">
                   {(selectedSpeaker ? selectedSpeaker === 'adam' : /\p{Script=Arabic}/u.test(editedText))

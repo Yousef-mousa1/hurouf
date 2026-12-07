@@ -51,7 +51,14 @@ function tileIndex(pose) {
 }
 
 export function drawTimedMouth(ctx, atlas, timeline, time, x, y, w, h) {
-  const index = tileIndex(mouthPose(timeline, time))
+  return drawMouthTile(ctx, atlas, tileIndex(mouthPose(timeline, time)), x, y, w, h)
+}
+
+export function drawMouthLevel(ctx, atlas, level, x, y, w, h) {
+  return drawMouthTile(ctx, atlas, Math.round(23 * level), x, y, w, h)
+}
+
+function drawMouthTile(ctx, atlas, index, x, y, w, h) {
   if (index % 33 === 0) return 0
   ctx.drawImage(
     atlas, (index % tile.columns) * tile.width, Math.floor(index / tile.columns) * tile.height,

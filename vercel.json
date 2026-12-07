@@ -5,6 +5,7 @@
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build && node back/scripts/prepareBrowserSpeech.js",
   "functions": {
+    "api/gemini-tts.js": { "maxDuration": 60 },
     "api/hosted-speech.js": {
       "includeFiles": "{dist/speech/models/**,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/**}",
       "excludeFiles": "{node_modules/onnxruntime-node/bin/napi-v3/darwin/**,node_modules/onnxruntime-node/bin/napi-v3/win32/**,node_modules/onnxruntime-node/bin/napi-v3/linux/arm64/**,dist/mentor/**,dist/speech/runtime/**}",
