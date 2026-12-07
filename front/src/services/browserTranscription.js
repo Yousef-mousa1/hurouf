@@ -20,7 +20,7 @@ function request(audio, language, signal) {
     signal?.throwIfAborted()
     const activeWorker = getWorker()
     const id = ++sequence
-    const timeout = setTimeout(() => finish('Speech recognition timed out'), audio ? 30_000 : 120_000)
+    const timeout = setTimeout(() => finish('Speech recognition timed out'), audio ? 55_000 : 120_000)
     function finish(error, text) {
       clearTimeout(timeout)
       pending.delete(id)

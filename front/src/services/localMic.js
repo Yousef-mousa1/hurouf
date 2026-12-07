@@ -91,7 +91,7 @@ export async function openLocalMic({ worklet = './mic-worklet.js', endpoint = '.
         const text = await transcribeWav(wav(utterance, rate), language, request.signal);
         if (!request.signal.aborted && !hear(text)) listen(language, hear, unavailable, speechStarted);
       } catch {
-        if (!request.signal.aborted) unavailable();
+        if (!request.signal.aborted) unavailable(error);
       }
     };
     capture.port.postMessage(true);
