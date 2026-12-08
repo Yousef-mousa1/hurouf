@@ -179,7 +179,11 @@ export function createWakeListener({
 
   function begin() {
     if (langs.length > 1 && !rotateTimer && wanted && !paused) rotateTimer = setTimeout(rotate, 6000)
-    if (!wanted || paused || recognition) return
+    if (!wanted || paused) return
+    if (recognition) {
+      recognition.resumeCapture()
+      return
+    }
     try {
       recognition = build()
       sessionStart = Date.now()
@@ -229,12 +233,16 @@ export function createWakeListener({
       setState('off')
     },
     /** Pause while the companion itself is talking, so it does not hear its own voice. */
-    pause() {
-      if (!wanted || paused) return
+    pause({ keepCapture = false } = {}) {
+      if (!wanted) return
+      if (paused) {
+        if (!keepCapture) halt()
+        return
+      }
       paused = true
       resumeAwaiting = state === 'awaiting'
       clearAwait()
-      halt()
+      if (!keepCapture || !recognition?.pauseCapture()) halt()
       setState('paused')
     },
     resume() {
@@ -245,7 +253,7 @@ export function createWakeListener({
       else setState('listening')
       resumeAwaiting = false
       // A short gap so the recognizer does not catch the tail of the companion's own voice.
-      scheduleRestart(350)
+      scheduleRestart(160)
     },
     resetConversation() {
       resumeAwaiting = false
@@ -278,6 +286,8 @@ export function createWakeListener({
       langIndex = 0
       currentLang = langs[0]
       if (recognition) {
+        recognition.lang = currentLang
+        if (recognition.multilingual) return
         halt()
         begin()
       }

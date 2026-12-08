@@ -181,12 +181,12 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
 
   // Replies use the cloned voice when the avatar server is connected; otherwise the normal voice.
   const speakReply = useCallback(
-    async (text, characterId, forceSound = false) => {
+    async (text, characterId, forceSound = false, acknowledgement = false) => {
       const revision = replyRevision.current
       setUnspoken(null)
       const selected = getCharacter(characterId || settings.characterId)
       const muted = !forceSound && !settings.sound
-      if (!muted && selected.custom && server.useVoice && server.voiceId && isServerReady(server)) {
+      if (!muted && !acknowledgement && selected.custom && server.useVoice && server.voiceId && isServerReady(server)) {
         try {
           setPhase('thinking')
           const voiceLang = /\p{Script=Arabic}/u.test(text) ? 'ar' : 'en'
@@ -201,7 +201,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
         }
       }
       if (revision !== replyRevision.current) return
-      const reason = await say({ text, icons: ['chat', 'heart'], tone: 'warm', characterId: selected.id, companionReply: true, muted })
+      const reason = await say({ text, icons: ['chat', 'heart'], tone: 'warm', characterId: selected.id, companionReply: true, acknowledgement, muted })
       if (revision === replyRevision.current && (reason === 'silent' || (muted && reason !== 'cancelled'))) setUnspoken({ text, characterId: selected.id })
     },
     [server, say, settings.characterId, settings.sound],
@@ -210,7 +210,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   const onUtterance = useCallback(
     async (text, heardLang) => {
       const revision = ++replyRevision.current
-      listenerRef.current?.pause()
+      listenerRef.current?.pause({ keepCapture: true })
       setHeard(text)
       setPhase('thinking')
       // Answer in the language the child spoke, whatever the app's language is.
@@ -264,15 +264,21 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       wakeLangRef.current = heardLang
     },
     // The name was called on its own: answer out loud so the child knows we heard.
-    onAwait: () => {
-      setPhase('awake')
+    onAwait: async () => {
+      const revision = replyRevision.current
+      listenerRef.current?.pause({ keepCapture: true })
+      setPhase('acknowledging')
       logDecision('companion', lang === 'en' ? 'Heard its name and answered.' : 'سمع اسمه ورد على الطفل.', { source: 'wake-word' })
       const selected = getCharacter(calledRef.current || settings.characterId)
       const clip = selected.voice.source === 'mentor' ? null : momentVideo('wake')
       const heardLang = wakeLangRef.current
       const answerLang = selected.fixedLang || (heardLang ? (heardLang.startsWith('en') ? 'en' : 'ar') : lang)
-      if (clip) playFace(clip)
-      else void speakReply(translate(answerLang, 'companion.wake'), calledRef.current || undefined)
+      try {
+        if (clip) await playFace(clip)
+        else await speakReply(translate(answerLang, 'companion.wake'), calledRef.current || undefined, false, true)
+      } finally {
+        if (revision === replyRevision.current) setPhase('awake')
+      }
     },
     onHeard: (text) => {
       setCaption(text)
@@ -347,8 +353,10 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   useEffect(() => {
     const listener = listenerRef.current
     if (!listener || !enabled) return
-    if (!ownsMic || hidden || speaking || videoPlaying || faceClip || cloudSpeaking || phase === 'thinking') listener.pause()
-    else listener.resume()
+    if (!ownsMic || hidden) listener.pause()
+    else if (speaking || videoPlaying || faceClip || cloudSpeaking || phase === 'thinking' || phase === 'acknowledging') {
+      listener.pause({ keepCapture: !videoPlaying })
+    } else listener.resume()
   }, [ownsMic, hidden, speaking, videoPlaying, faceClip, cloudSpeaking, phase, enabled])
 
   if (hidden) return null
@@ -363,6 +371,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
             : listenState === 'error' && errorCode === 'local-transcription' ? t('companion.localError')
             : listenState === 'error' ? t('companion.network')
           : listenState === 'preparing' ? t('companion.preparing')
+          : phase === 'acknowledging' ? t('companion.waitForMic')
           : phase === 'thinking' || decoding ? t('companion.thinking')
             : phase === 'awake' || listenState === 'awaiting' ? t('companion.listening')
               : t('companion.callMe', { name: character.name })

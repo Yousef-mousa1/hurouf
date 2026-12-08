@@ -139,15 +139,15 @@ function playDeviceSpeech(text, lang, rate, done, pitch = 1) {
 }
 
 /** Plays a URL. Resolves true when it started, false when it could not play. */
-async function playUrl(url, done, { playbackRate = 1, metadata } = {}) {
+async function playUrl(url, done, { playbackRate = 1, preservePitch = true, metadata } = {}) {
   const audio = new Audio(url)
   currentAudio = audio
   audio.preload = 'auto'
   audio.volume = 0.95
   try {
-    audio.preservesPitch = true
-    audio.mozPreservesPitch = true
-    audio.webkitPreservesPitch = true
+    audio.preservesPitch = preservePitch
+    audio.mozPreservesPitch = preservePitch
+    audio.webkitPreservesPitch = preservePitch
     if (Number.isFinite(playbackRate) && playbackRate > 0) audio.playbackRate = playbackRate
   } catch {
     /* older browsers ignore this */
@@ -477,6 +477,17 @@ export function speak(text, options = {}) {
     const playbackRate = clamp(rate / 0.86, 0.75, 1.25)
 
     const begin = async () => {
+      // Recorded letter sounds and prompts must play immediately, even when cloud TTS is busy.
+      if (options.voiceProfile && (!options.companionReply || options.acknowledgement)) {
+        const clip = await getBankAudio(text, lang)
+        if (!alive()) return
+        if (clip && (await playUrl(clip, done, {
+          playbackRate: clamp(playbackRate * (options.pitch ?? 1), 0.65, 1.45),
+          preservePitch: false,
+          metadata: { characterId: options.characterId },
+        }))) return
+        if (!alive()) return
+      }
       if (requiresMentor) {
         const speaker = options.characterId || (/^en/i.test(requestedLang) ? 'nora' : 'adam')
         const speech = await getMentorAudio(text, lang, controller.signal, speaker)
@@ -484,7 +495,7 @@ export function speak(text, options = {}) {
           playbackRate,
           metadata: { characterId: options.characterId, timeline: speech.timeline },
         }))) return
-        if (alive() && options.companionReply) {
+        if (alive()) {
           const replyLang = speaker === 'nora' ? 'en' : 'ar'
           try {
             const alternate = await getGeminiAudio(text, replyLang, controller.signal, 15000, false, speaker)

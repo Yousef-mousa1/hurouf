@@ -61,25 +61,42 @@ export class PlatformRecognition {
         return
       }
       this.microphone = microphone
-      microphone.listen(
-        this.lang.startsWith('en') ? 'en' : 'ar',
-        (transcript) => {
-          if (this.stopped) return true
-          const result = Object.assign([{ transcript }], { isFinal: true })
-          this.onresult?.({ resultIndex: 0, results: [result] })
-          // Keep the same session alive between utterances unless a callback paused it.
-          return this.stopped
-        },
-        (error) => {
-          console.warn('[companion] Speech decoding failed:', error?.message)
-          this.fail(hostedTranscription ? 'network' : 'local-transcription')
-        },
-        () => this.onspeechstart?.(),
-      )
-      this.onstart?.()
+      this.listenMicrophone()
     } catch (error) {
       this.fail(error.name === 'NotAllowedError' || error.name === 'SecurityError' ? 'not-allowed' : 'audio-capture')
     }
+  }
+
+  listenMicrophone() {
+    this.microphone.listen(
+      this.lang.startsWith('en') ? 'en' : 'ar',
+      (transcript) => {
+        if (this.stopped || this.capturePaused) return true
+        const result = Object.assign([{ transcript }], { isFinal: true })
+        this.onresult?.({ resultIndex: 0, results: [result] })
+        return this.stopped || this.capturePaused
+      },
+      (error) => {
+        console.warn('[companion] Speech decoding failed:', error?.message)
+        this.fail(this.config.hostedTranscription ? 'network' : 'local-transcription')
+      },
+      () => this.onspeechstart?.(),
+    )
+    this.onstart?.()
+  }
+
+  pauseCapture() {
+    if (!this.microphone) return false
+    this.capturePaused = true
+    this.microphone.pause()
+    return true
+  }
+
+  resumeCapture() {
+    if (!this.capturePaused || !this.microphone) return false
+    this.capturePaused = false
+    this.listenMicrophone()
+    return true
   }
 
   startBrowser() {
