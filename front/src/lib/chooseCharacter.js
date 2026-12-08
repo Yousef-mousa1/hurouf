@@ -28,9 +28,9 @@ export function chooseCharacter(app, id) {
       videoClipId: custom.clipId || null,
     })
   } else if (character.face?.photo) {
-    app.updateAvatar({ type: 'photo', photo: character.face.photo, relationship: '', mouth: character.face.mouth, videoClipId: null })
+    app.updateAvatar({ type: 'photo', photo: character.face.photo, relationship: '', mouth: character.face.mouth, videoClipId: null, ownVoice: null })
   } else {
-    app.updateAvatar({ type: 'character', relationship: '', videoClipId: null })
+    app.updateAvatar({ type: 'character', relationship: '', videoClipId: null, ownVoice: null })
   }
   return character
 }

@@ -15,7 +15,7 @@ export const VOICE_STYLES = [
   {
     id: 'natural',
     name: 'طبيعي',
-    tagline: 'Roger بالعربي و Jessica بالإنجليزي',
+    tagline: 'صوت الشخصية المختارة',
     note: 'صوت عربي واضح ومريح، مناسب للشرح والقراءة.',
     rate: null,
     pitch: null,
@@ -28,11 +28,11 @@ export const getVoiceStyle = () => VOICE_STYLES[0]
 export const VOICE_ENGINES = [
   {
     id: 'chatterbox',
-    name: 'ElevenLabs',
-    tagline: 'Roger بالعربي · Jessica بالإنجليزي',
-    taglineEn: 'Roger in Arabic · Jessica in English',
-    note: 'الجمل المسجَّلة تعمل بدون إنترنت. أي جملة جديدة تُقرأ بصوت ElevenLabs، وإن لم يتوفر فبصوت شاتربوكس، وإلا تظهر مكتوبة فقط.',
-    noteEn: 'Recorded lines work offline. A new line is read with ElevenLabs, or Chatterbox when that is not available, or is shown as text only.',
+    name: 'صوت الرفيق',
+    tagline: 'اختار الشخصية عشان تسمع صوتها',
+    taglineEn: 'Choose a character to hear their voice',
+    note: 'الشخصيات الجاهزة لها أصوات مختلفة. لو خدمة الصوت مش متاحة، ممكن الجهاز يقرأ الرد بصوت بديل.',
+    noteEn: 'Built-in characters have distinct voices. If the voice service is unavailable, the device may read the reply with a fallback voice.',
     icon: 'sparkles',
     engine: 'chatterbox',
   },

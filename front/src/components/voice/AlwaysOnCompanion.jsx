@@ -96,6 +96,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   const listenerRef = useRef(null)
   const historyRef = useRef([])
   const lastCharacter = useRef(settings.characterId)
+  const replyRevision = useRef(0)
   const handlersRef = useRef({})
 
   const needsHostedConsent = Boolean(speechConfig?.hostedTranscription && !hostedConsent && settings.micEnabled)
@@ -181,13 +182,16 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   // Replies use the cloned voice when the avatar server is connected; otherwise the normal voice.
   const speakReply = useCallback(
     async (text, characterId, forceSound = false) => {
+      const revision = replyRevision.current
       setUnspoken(null)
       const selected = getCharacter(characterId || settings.characterId)
       const muted = !forceSound && !settings.sound
-      if (!muted && selected.voice.source !== 'mentor' && server.useVoice && server.voiceId && isServerReady(server)) {
+      if (!muted && selected.custom && server.useVoice && server.voiceId && isServerReady(server)) {
         try {
           setPhase('thinking')
-          const audio = await cloneSpeech(text, lang, { timeoutMs: 20000 })
+          const voiceLang = /\p{Script=Arabic}/u.test(text) ? 'ar' : 'en'
+          const audio = await cloneSpeech(text, voiceLang, { timeoutMs: 20000 })
+          if (revision !== replyRevision.current) return
           setCloudSpeaking(true)
           const result = await playBlob(audio)
           setCloudSpeaking(false)
@@ -196,14 +200,16 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
           setCloudSpeaking(false)
         }
       }
+      if (revision !== replyRevision.current) return
       const reason = await say({ text, icons: ['chat', 'heart'], tone: 'warm', characterId: selected.id, companionReply: true, muted })
-      if (reason === 'silent' || (muted && reason !== 'cancelled')) setUnspoken({ text, characterId: selected.id })
+      if (revision === replyRevision.current && (reason === 'silent' || (muted && reason !== 'cancelled'))) setUnspoken({ text, characterId: selected.id })
     },
-    [server, lang, say, settings.characterId, settings.sound],
+    [server, say, settings.characterId, settings.sound],
   )
 
   const onUtterance = useCallback(
     async (text, heardLang) => {
+      const revision = ++replyRevision.current
       listenerRef.current?.pause()
       setHeard(text)
       setPhase('thinking')
@@ -214,6 +220,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       console.debug('[companion] heard', { text, heardLang, replyLang, characterId })
       logDecision('perception', lang === 'en' ? `Heard: "${text}"` : `سمع الطفل يقول: «${text}»`, { source: 'wake-word' })
       const result = await handleUtterance({ text, lang: replyLang, context: context(), history: historyRef.current, signal: AbortSignal.timeout(12000) })
+      if (revision !== replyRevision.current) return
       console.debug('[companion] reply', { source: result.source, agent: result.agent, reply: result.reply })
       historyRef.current = [...historyRef.current, { child: text, reply: result.reply }].slice(-6)
       logDecision(
@@ -226,8 +233,9 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       try {
         await speakReply(result.reply, characterId)
       } finally {
-        setPhase('idle')
+        if (revision === replyRevision.current) setPhase('idle')
       }
+      if (revision !== replyRevision.current) return
       calledRef.current = null
       setHeard('')
       const action = result.action || {}
@@ -310,6 +318,8 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
     lastCharacter.current = settings.characterId
     historyRef.current = []
     if (calledRef.current !== settings.characterId) {
+      replyRevision.current += 1
+      setUnspoken(null)
       calledRef.current = null
       listenerRef.current?.resetConversation()
       setPhase('idle')

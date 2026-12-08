@@ -25,6 +25,17 @@ const NARRATORS = {
   adam: { lang: 'ar', voice: 'Charon', style: 'A friendly Egyptian male teacher from Cairo, speaking natural Egyptian Arabic slowly and clearly to children.' },
   nora: { lang: 'en', voice: 'Aoede', style: 'A warm female teacher speaking clear American English, with gentle pacing for children.' },
 }
+const COMPANION_VOICES = {
+  noor: { voice: 'Leda', style: 'A gentle and cheerful storyteller.' },
+  zizo: { voice: 'Puck', style: 'A curious and playful robot.' },
+  deeno: { voice: 'Gacrux', style: 'A slow and patient dinosaur.' },
+  najm: { voice: 'Orus', style: 'A confident and encouraging hero.' },
+  bunny: { voice: 'Vindemiatrix', style: 'A soft and friendly rabbit.' },
+  sintel: { voice: 'Zephyr', style: 'A lively and kind adventurer.' },
+  'kenney-adventurer': { voice: 'Fenrir', style: 'A bright, enthusiastic young explorer.' },
+  'kenney-robot': { voice: 'Schedar', style: 'A calm, precise robot.' },
+  buddy: { voice: 'Kore', style: 'A friendly reading companion.' },
+}
 const PRIVATE_DETAILS = /[\w.+-]+@[\w-]+\.[\w.-]+|(?:\p{Nd}[\p{Nd}\s()+.-]{7,}\p{Nd})/gu
 // A style line before the text gets read aloud by the model, so the text goes alone;
 // the app slows playback a little instead.
@@ -220,7 +231,10 @@ export function geminiTtsMiddleware(key) {
     } catch {
       return json(400, { error: 'bad json' })
     }
-    const narrator = Object.hasOwn(NARRATORS, body.speaker) ? NARRATORS[body.speaker] : null
+    const fixedNarrator = Object.hasOwn(NARRATORS, body.speaker) ? NARRATORS[body.speaker] : null
+    const companion = Object.hasOwn(COMPANION_VOICES, body.speaker) ? COMPANION_VOICES[body.speaker] : null
+    if (body.speaker !== undefined && !fixedNarrator && !companion) return json(400, { error: 'unknown speaker' })
+    const narrator = fixedNarrator || companion
     if (narrator && (body.approved !== true || req.headers['sec-fetch-site'] === 'cross-site')) return json(403, { error: 'narration not approved' })
     const raw = normalize(body.text).slice(0, 2000)
     const text = narrator ? raw.replace(PRIVATE_DETAILS, ' ').trim() : raw
@@ -241,7 +255,7 @@ export function geminiTtsMiddleware(key) {
     if (!wav) {
       if (!narrator && Date.now() < coolUntil) return json(503, { error: 'cooling down', retryInMs: coolUntil - Date.now() })
       try {
-        const transcript = narrator ? await translateNarration(key, text, lang) : text
+        const transcript = fixedNarrator ? await translateNarration(key, text, lang) : text
         wav = await synthesize(key, transcript, lang, narrator)
       } catch {
         return json(502, { error: 'narration translation unavailable' })

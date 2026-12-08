@@ -355,6 +355,7 @@ export function AppProvider({ children }) {
         lang: activeCharacter.voice.lang,
         voiceSource: activeCharacter.voice.source,
         characterId: activeCharacter.id,
+        voiceProfile: activeCharacter.custom ? 'buddy' : activeCharacter.id,
         styleId: activeStyle.id,
         engine: activeEngine,
         muted: isMuted,

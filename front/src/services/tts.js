@@ -113,7 +113,7 @@ function settle(reason) {
   if (resolve) resolve(reason)
 }
 
-function playDeviceSpeech(text, lang, rate, done) {
+function playDeviceSpeech(text, lang, rate, done, pitch = 1) {
   const synthesis = window.speechSynthesis
   if (!synthesis || !window.SpeechSynthesisUtterance) return false
   const locale = lang === 'ar' ? 'ar-EG' : 'en-US'
@@ -124,6 +124,7 @@ function playDeviceSpeech(text, lang, rate, done) {
   utterance.voice = voice
   utterance.lang = voice.lang
   utterance.rate = rate
+  utterance.pitch = pitch
   utterance.onstart = () => {
     clearTimer()
     setSpeaking(true)
@@ -492,6 +493,21 @@ export function speak(text, options = {}) {
           } catch {
             // A refused narration stays as text instead of being sent to another voice.
           }
+        }
+        silentPause('silent')
+        return
+      }
+
+      if (options.voiceProfile) {
+        try {
+          const voice = await getGeminiAudio(text, lang, controller.signal, 24000, false, options.voiceProfile)
+          if (alive() && voice && (await playUrl(voice, done, {
+            playbackRate,
+            metadata: { characterId: options.characterId },
+          }))) return
+          if (alive() && playDeviceSpeech(text, lang, rate, done, options.pitch)) return
+        } catch {
+          // Keep refused text out of other speech services.
         }
         silentPause('silent')
         return

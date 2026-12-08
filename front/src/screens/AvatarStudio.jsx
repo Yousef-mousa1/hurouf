@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { chooseCharacter } from '../lib/chooseCharacter'
 import {
   ArrowRight,
   AudioLines,
@@ -88,6 +89,7 @@ export default function AvatarStudio({ onBack }) {
     updateSettings,
     say,
     sfx,
+    stopSpeaking,
     speaking,
     clips,
     videoClip,
@@ -200,8 +202,7 @@ export default function AvatarStudio({ onBack }) {
 
   const applyCharacter = (item) => {
     sfx('pop')
-    updateSettings({ characterId: item.id })
-    updateAvatar({ type: 'character' })
+    chooseCharacter({ updateSettings, updateAvatar, stopSpeaking }, item.id)
     setDraftPhoto(null)
     setRelationship('')
     setConsent(false)
