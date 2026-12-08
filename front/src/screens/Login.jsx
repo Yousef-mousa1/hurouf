@@ -42,7 +42,7 @@ const primary =
  */
 export default function Login({ initialStep = 'role', onCancel, onTeacherReady, onStudentReady } = {}) {
   const { say, sfx } = useApp()
-  const { lang, setLang } = useI18n()
+  const { lang, t, setLang } = useI18n()
   const L = (ar, en) => pick(lang, ar, en)
   const { students } = useStudents()
   const { teachers } = useAccounts()
@@ -170,7 +170,7 @@ export default function Login({ initialStep = 'role', onCancel, onTeacherReady, 
             </button>
           )}
           <div>
-            <p className="font-display text-2xl font-bold text-ink">{L('حروف', 'Hurouf')}</p>
+            <p className="font-display text-2xl font-bold text-ink">{t('app.name')}</p>
             <p className="text-xs text-inkSoft">{L('تسجيل الدخول', 'Log in')}</p>
           </div>
         </div>

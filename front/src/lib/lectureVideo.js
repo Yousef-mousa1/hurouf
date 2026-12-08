@@ -800,7 +800,7 @@ export async function makeLectureVideo(lecture, options = {}) {
     ctx.fillStyle = C.soft
     ctx.font = `500 22px ${FONT}`
     ctx.textAlign = 'right'
-    ctx.fillText(scene.kind === 'slide' && !scene.voiced ? 'حروف · بدون صوت لهذه الشريحة بعد' : 'حروف', W - 64, H - 30)
+    ctx.fillText(scene.kind === 'slide' && !scene.voiced ? 'بدون صوت لهذه الشريحة بعد · Beyond Letters' : 'Beyond Letters', W - 64, H - 30)
   }
 
   // 4. Play: schedule every voice on the audio clock, draw frames, record.

@@ -20,7 +20,7 @@ const TOTAL = 4
  */
 export default function Onboarding({ onDone }) {
   const { settings, updateSettings, say, sfx, theme } = useApp()
-  const { lang } = useI18n()
+  const { lang, t } = useI18n()
   const L = (ar, en) => pick(lang, ar, en)
   const lineOf = (character, key) => (lang === 'en' && character.linesEn?.[key]) || character.lines[key]
   const nameOf = (character) => pick(lang, character.name, character.nameEn)
@@ -69,7 +69,7 @@ export default function Onboarding({ onDone }) {
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-mint/55 text-mintDeep">
             <Sparkles className="h-5 w-5" />
           </span>
-          <span className="hidden text-sm font-semibold text-inkSoft sm:block">{L('حروف', 'Hurouf')}</span>
+          <span className="hidden text-sm font-semibold text-inkSoft sm:block">{t('app.name')}</span>
         </div>
         <ProgressDots count={TOTAL} active={step} done={step} />
         <span className="h-[72px] w-[72px]" aria-hidden="true" />

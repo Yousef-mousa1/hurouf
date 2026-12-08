@@ -5,7 +5,7 @@ const adam = query.get('character') === 'adam';
 const saved = adam || (query.get('version') || 's') === 's';
 if (saved) {
   get('our').src = adam ? './assets/adam-s-smooth.mp4' : './assets/noura-s-final.mp4';
-  get('our').previousElementSibling.textContent = 'نسخة حروف s';
+  get('our').previousElementSibling.textContent = 'نسخة Beyond Letters s';
   get('saved').hidden = true;
   get('previous').querySelector('a').href = './assets/noura-local-v3.mp4';
 }
