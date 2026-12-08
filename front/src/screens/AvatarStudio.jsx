@@ -665,7 +665,7 @@ export default function AvatarStudio({ onBack }) {
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="اختر شخصية">
                   {CHARACTERS.map((item) => {
-                    const active = avatar.type === 'character' && activeCharacter === item.id
+                    const active = activeCharacter === item.id
                     return (
                       <button
                         key={item.id}

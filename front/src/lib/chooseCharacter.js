@@ -23,7 +23,7 @@ export function chooseCharacter(app, id) {
       photo: custom.photo || null,
       relationship: custom.name || '',
       ...(custom.mouth ? { mouth: custom.mouth } : {}),
-      ...(custom.ownVoice !== undefined ? { ownVoice: custom.ownVoice } : {}),
+      ownVoice: custom.ownVoice || null,
       ...(custom.voiceStyle ? { voiceStyle: custom.voiceStyle } : {}),
       videoClipId: custom.clipId || null,
     })
