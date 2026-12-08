@@ -1,5 +1,5 @@
 /**
- * The app's voices: ElevenLabs when a key is set, otherwise Chatterbox (MIT). No browser voice.
+ * The app's voices use cloud or local speech. The named companion can use device speech as a last resort.
  *
  * 0. ElevenLabs (scripts/elevenlabsPlugin.js): Jessica for English, Roger for Arabic, only
  *    when ELEVENLABS_API_KEY is set on the dev server. Each sentence is cached on disk.
@@ -22,6 +22,7 @@ import { getAvatarServer, isServerReady, serverSpeech } from './avatarServer'
 
 const listeners = new Set()
 let currentAudio = null
+let currentUtterance = null
 let waitTimer = null
 let currentResolve = null
 let token = 0
@@ -88,6 +89,13 @@ export function cancel() {
 function settle(reason) {
   clearTimer()
   currentSpeech = null
+  if (currentUtterance) {
+    currentUtterance.onstart = null
+    currentUtterance.onend = null
+    currentUtterance.onerror = null
+    currentUtterance = null
+    window.speechSynthesis.cancel()
+  }
   if (currentAudio) {
     currentAudio.onended = null
     currentAudio.onerror = null
@@ -103,6 +111,30 @@ function settle(reason) {
   const resolve = currentResolve
   currentResolve = null
   if (resolve) resolve(reason)
+}
+
+function playDeviceSpeech(text, lang, rate, done) {
+  const synthesis = window.speechSynthesis
+  if (!synthesis || !window.SpeechSynthesisUtterance) return false
+  const locale = lang === 'ar' ? 'ar-EG' : 'en-US'
+  const voices = synthesis.getVoices().filter(voice => voice.localService && voice.lang.toLowerCase().startsWith(lang))
+  const voice = voices.find(item => item.lang.toLowerCase() === locale.toLowerCase()) || voices[0]
+  if (!voice) return false
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.voice = voice
+  utterance.lang = voice.lang
+  utterance.rate = rate
+  utterance.onstart = () => {
+    clearTimer()
+    setSpeaking(true)
+    waitTimer = setTimeout(() => done('silent'), estimateDuration(text, rate) * 3)
+  }
+  utterance.onend = () => done('ended')
+  utterance.onerror = () => done('silent')
+  currentUtterance = utterance
+  waitTimer = setTimeout(() => done('silent'), 3000)
+  synthesis.speak(utterance)
+  return true
 }
 
 /** Plays a URL. Resolves true when it started, false when it could not play. */
@@ -217,12 +249,14 @@ export function checkGeminiTts(force = false) {
 
 const geminiCache = new Map()
 
-async function getGeminiAudio(text, lang, signal, waitMs = 15000, cacheOnly = false) {
-  const status = await checkGeminiTts()
-  if (!status?.available) return null
-  if (!cacheOnly && (status.coolingDown || status.allSpent)) return null
-  const key = `${lang}|${text}`
+async function getGeminiAudio(text, lang, signal, waitMs = 15000, cacheOnly = false, speaker) {
+  const key = `${speaker || ''}|${lang}|${text}`
   if (geminiCache.has(key)) return geminiCache.get(key)
+  if (!speaker) {
+    const status = await checkGeminiTts()
+    if (!status?.available || (!cacheOnly && (status.coolingDown || status.allSpent))) return null
+  }
+  if (signal?.aborted) return null
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), waitMs)
   const abort = () => controller.abort()
@@ -231,10 +265,11 @@ async function getGeminiAudio(text, lang, signal, waitMs = 15000, cacheOnly = fa
     const response = await fetch('/gemini-tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang, cacheOnly }),
+      body: JSON.stringify({ text, lang, cacheOnly, ...(speaker && { speaker, approved: true }) }),
       signal: controller.signal,
     })
     if (!response.ok || !(response.headers.get('content-type') || '').startsWith('audio/')) {
+      if (speaker && response.status === 400) throw new Error('companion-narration-blocked')
       if (response.status === 503 || response.status === 502) checkGeminiTts(true)
       return null
     }
@@ -248,7 +283,8 @@ async function getGeminiAudio(text, lang, signal, waitMs = 15000, cacheOnly = fa
       URL.revokeObjectURL(oldUrl)
     }
     return url
-  } catch {
+  } catch (error) {
+    if (error.message === 'companion-narration-blocked') throw error
     return null
   } finally {
     clearTimeout(timer)
@@ -319,12 +355,14 @@ async function getLocalAudio(text, lang, signal) {
 
 const mentorCache = new Map()
 let mentorDownUntil = 0
+let mentorQuotaUntil = 0
 
 /** Speech from the local mentor (/adam-lesson-voice). Skipped for a minute after a failure. */
 async function getMentorAudio(text, lang, signal, speaker) {
   if (!speaker && Date.now() < mentorDownUntil) return null
   const key = `${speaker || 'auto'}|${lang}|${text}`
   if (mentorCache.has(key)) return mentorCache.get(key)
+  if (Date.now() < mentorQuotaUntil) return null
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), speaker ? 16000 : 6000)
   const abort = () => controller.abort()
@@ -359,7 +397,8 @@ async function getMentorAudio(text, lang, signal, speaker) {
       URL.revokeObjectURL(oldSpeech.url)
     }
     return speech
-  } catch {
+  } catch (error) {
+    if (error.message === 'mentor-quota') mentorQuotaUntil = Date.now() + 60000
     if (!speaker && !signal?.aborted) mentorDownUntil = Date.now() + 60000
     return null
   } finally {
@@ -438,11 +477,22 @@ export function speak(text, options = {}) {
 
     const begin = async () => {
       if (requiresMentor) {
-        const speech = await getMentorAudio(text, lang, controller.signal, options.characterId || (/^en/i.test(requestedLang) ? 'nora' : 'adam'))
+        const speaker = options.characterId || (/^en/i.test(requestedLang) ? 'nora' : 'adam')
+        const speech = await getMentorAudio(text, lang, controller.signal, speaker)
         if (alive() && speech && (await playUrl(speech.url, done, {
           playbackRate,
           metadata: { characterId: options.characterId, timeline: speech.timeline },
         }))) return
+        if (alive() && options.companionReply) {
+          const replyLang = speaker === 'nora' ? 'en' : 'ar'
+          try {
+            const alternate = await getGeminiAudio(text, replyLang, controller.signal, 15000, false, speaker)
+            if (alive() && alternate && (await playUrl(alternate, done, { playbackRate, metadata: { characterId: speaker } }))) return
+            if (alive() && playDeviceSpeech(text, replyLang, rate, done)) return
+          } catch {
+            // A refused narration stays as text instead of being sent to another voice.
+          }
+        }
         silentPause('silent')
         return
       }

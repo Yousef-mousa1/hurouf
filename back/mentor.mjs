@@ -5,6 +5,7 @@ import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { practice } from '../front/mentor/lesson.js';
+import { contact, unsafe } from './mentorSpeechSafety.mjs';
 
 const root = new URL('../front/mentor/', import.meta.url);
 const mime = { '.mp3': 'audio/mpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -29,8 +30,6 @@ export function createMentor(env = process.env) {
   const language = (value) => value === 'en' ? 'en' : 'ar';
   const clean = (value, size = 500) => typeof value === 'string' ? value.trim().slice(0, size) : '';
   const normalize = (text) => text.toLowerCase().normalize('NFKC').replace(/[٠-٩]/g, n => '٠١٢٣٤٥٦٧٨٩'.indexOf(n));
-  const contact = /(?:[\w.+-]+@[\w-]+\.[\w.-]+)|(?:\d[\d\s+-]{7,}\d)|\b(?:my address is|my phone number is|my password is)\b|(?:عنواني هو|رقمي هو|كلمة السر)/iu;
-  const unsafe = /\b(?:kill myself|hurt myself|suicid\w*|make a bomb|make a gun|how to (?:kill|hurt|poison|shoot)|porn\w*|sexual\w*|touch me|molest\w*|child abuse)\b|(?:أنتحر|اقتل نفسي|أقتل نفسي|أذي نفسي|اذي نفسي|ضربني|بيضربني|قنبلة|مسدس|اغتصاب|تحرش)/iu;
   const handover = (lang) => ({ reply: lang === 'ar'
     ? 'مهم تقول لحد كبير بتثق فيه دلوقتي، زي ولي أمرك أو مدرسك. لو فيه خطر، خليه يطلب مساعدة فورًا.'
     : 'Please tell a grown-up you trust now, like a parent or teacher. If there is danger, ask them to get help right away.', action: 'none' });

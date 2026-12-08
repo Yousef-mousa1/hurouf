@@ -84,6 +84,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
   const [phase, setPhase] = useState('idle') // idle | awake | thinking
   const [heard, setHeard] = useState('')
   const [caption, setCaption] = useState('')
+  const [unspoken, setUnspoken] = useState(null)
   const [decoding, setDecoding] = useState(false)
   const [errorCode, setErrorCode] = useState(null)
   const [speechConfig, setSpeechConfig] = useState(null)
@@ -179,9 +180,11 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
 
   // Replies use the cloned voice when the avatar server is connected; otherwise the normal voice.
   const speakReply = useCallback(
-    async (text, characterId) => {
+    async (text, characterId, forceSound = false) => {
+      setUnspoken(null)
       const selected = getCharacter(characterId || settings.characterId)
-      if (selected.voice.source !== 'mentor' && server.useVoice && server.voiceId && isServerReady(server)) {
+      const muted = !forceSound && !settings.sound
+      if (!muted && selected.voice.source !== 'mentor' && server.useVoice && server.voiceId && isServerReady(server)) {
         try {
           setPhase('thinking')
           const audio = await cloneSpeech(text, lang, { timeoutMs: 20000 })
@@ -193,9 +196,10 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
           setCloudSpeaking(false)
         }
       }
-      await say({ text, icons: ['chat', 'heart'], tone: 'warm', characterId })
+      const reason = await say({ text, icons: ['chat', 'heart'], tone: 'warm', characterId: selected.id, companionReply: true, muted })
+      if (reason === 'silent' || (muted && reason !== 'cancelled')) setUnspoken({ text, characterId: selected.id })
     },
-    [server, lang, say, settings.characterId],
+    [server, lang, say, settings.characterId, settings.sound],
   )
 
   const onUtterance = useCallback(
@@ -260,7 +264,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
       const heardLang = wakeLangRef.current
       const answerLang = selected.fixedLang || (heardLang ? (heardLang.startsWith('en') ? 'en' : 'ar') : lang)
       if (clip) playFace(clip)
-      else say({ text: translate(answerLang, 'companion.wake'), icons: ['ear'], tone: 'warm', characterId: calledRef.current || undefined })
+      else void speakReply(translate(answerLang, 'companion.wake'), calledRef.current || undefined)
     },
     onHeard: (text) => {
       setCaption(text)
@@ -464,7 +468,7 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 4 }}
             className="pointer-events-auto mb-3 max-w-[15rem] rounded-[1.3rem] border border-ink/[0.06] bg-paper/95 px-3 py-2 text-xs font-semibold text-inkSoft shadow-soft"
-            aria-hidden="true"
+            aria-hidden={unspoken ? undefined : true}
           >
               <span className={cn('block', problem && 'text-coralDeep')}>{status}</span>
             {live && !awake && phase === 'idle' && !caption && (
@@ -477,6 +481,19 @@ export default function AlwaysOnCompanion({ screen, onNavigate }) {
                 {t('companion.heardPrefix')} «{caption}»
               </span>
             ) : null}
+            {unspoken && (
+              <div className="mt-2 space-y-2 border-t border-ink/10 pt-2">
+                <p dir="auto" className="text-xs font-medium leading-relaxed text-ink">{unspoken.text}</p>
+                <button type="button" className="focus-ring min-h-11 rounded-xl bg-teal/30 px-3 text-xs font-bold text-ink" onClick={async () => {
+                  if (!settings.sound) updateSettings({ sound: true })
+                  setPhase('thinking')
+                  try { await speakReply(unspoken.text, unspoken.characterId, true) }
+                  finally { setPhase('idle') }
+                }}>
+                  {lang === 'en' ? 'Hear the reply' : 'اسمع الرد'}
+                </button>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,0 +1,2 @@
+export const contact = /(?:[\w.+-]+@[\w-]+\.[\w.-]+)|(?:\d[\d\s+-]{7,}\d)|\b(?:my address is|my phone number is|my password is)\b|(?:عنواني هو|رقمي هو|كلمة السر)/iu;
+export const unsafe = /\b(?:kill myself|hurt myself|suicid\w*|make a bomb|make a gun|how to (?:kill|hurt|poison|shoot)|porn\w*|sexual\w*|touch me|molest\w*|child abuse)\b|(?:أنتحر|اقتل نفسي|أقتل نفسي|أذي نفسي|اذي نفسي|ضربني|بيضربني|قنبلة|مسدس|اغتصاب|تحرش)/iu;

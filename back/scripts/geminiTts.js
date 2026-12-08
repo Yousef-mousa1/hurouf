@@ -9,11 +9,12 @@
  * Google documents two request shapes; the classic generateContent one is tried first and
  * the Interactions one second. Whichever works is remembered.
  */
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { contact, unsafe } from '../mentorSpeechSafety.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const CACHE = join(process.env.VERCEL ? tmpdir() : ROOT, '.gemini-tts')
@@ -225,6 +226,9 @@ export function geminiTtsMiddleware(key) {
     const text = narrator ? raw.replace(PRIVATE_DETAILS, ' ').trim() : raw
     const lang = narrator?.lang || (body.lang === 'en' ? 'en' : 'ar')
     if (!text) return json(400, { error: 'text required' })
+    if (narrator && (unsafe.test(text) || contact.test(text.normalize('NFKC')))) {
+      return json(400, { error: 'narration content blocked' })
+    }
 
     mkdirSync(CACHE, { recursive: true })
     const voiceCacheKey = narrator ? `${narrator.voice}|${narrator.style}|lecture-v1` : VOICE
@@ -243,8 +247,14 @@ export function geminiTtsMiddleware(key) {
         return json(502, { error: 'narration translation unavailable' })
       }
       if (!wav) return json(502, { error: 'no audio', detail: lastError })
-      writeFileSync(`${file}.tmp`, wav)
-      renameSync(`${file}.tmp`, file)
+      const temporary = `${file}.${randomUUID()}.tmp`
+      try {
+        writeFileSync(temporary, wav)
+        renameSync(temporary, file)
+      } catch {
+        // A cache write failure must not discard a successful voice response.
+        try { rmSync(temporary, { force: true }) } catch { /* cache unavailable */ }
+      }
     }
     res.statusCode = 200
     res.setHeader('Content-Type', 'audio/wav')

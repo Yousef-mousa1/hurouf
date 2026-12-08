@@ -335,7 +335,7 @@ export function AppProvider({ children }) {
    * `icons` are illustration keys; text is spoken, never shown in the child UI.
    */
   const say = useCallback(
-    async ({ text, icons = ['chat'], tone = 'warm', characterId, rate, pitch, hold = 900, muted, styleId, engine } = {}) => {
+    async ({ text, icons = ['chat'], tone = 'warm', characterId, rate, pitch, hold = 900, muted, styleId, engine, companionReply } = {}) => {
       if (!text) return
       if (videoPlayingRef.current) stopVideo()
       const token = ++speechToken.current
@@ -358,13 +358,15 @@ export function AppProvider({ children }) {
         styleId: activeStyle.id,
         engine: activeEngine,
         muted: isMuted,
+        companionReply,
       })
-      if (token !== speechToken.current) return
+      if (token !== speechToken.current) return 'cancelled'
       if (reason !== 'cancelled') {
         bubbleTimer.current = setTimeout(() => {
           if (token === speechToken.current) setBubble(null)
         }, hold)
       }
+      return reason
     },
     [stopVideo],
   )

@@ -250,7 +250,7 @@ async function prepareGeminiNarration(ctx, slides, speaker, signal) {
     body: JSON.stringify({ text, speaker, approved: true }),
     signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(65000)]),
   })
-  if (!response.ok) throw new Error('gemini-narration')
+  if (!response.ok) throw new Error(response.status === 400 ? 'gemini-narration-content' : 'gemini-narration')
   const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
   if (buffer.duration < slides.length * 0.12) throw new Error('gemini-narration-too-short')
   const samples = buffer.getChannelData(0)
@@ -381,11 +381,18 @@ export async function makeLectureVideo(lecture, options = {}) {
     batches.at(-1).push(scene)
     batchSize += size
   }
-  try {
-    for (const batch of batches) await prepareGeminiNarration(ctxAudio, batch, speaker.id, signal)
-  } catch (error) {
-    if (signal?.aborted) throw error
-    voiceIssue = mentorError === 'mentor-quota' ? 'quota' : 'unavailable'
+  for (const batch of batches) {
+    try {
+      await prepareGeminiNarration(ctxAudio, batch, speaker.id, signal)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      if (error.message === 'gemini-narration-content') {
+        restrictedSlides = true
+        continue
+      }
+      voiceIssue = mentorError === 'mentor-quota' ? 'quota' : 'unavailable'
+      break
+    }
   }
   for (const scene of scenes) if (scene.engine) engines.add(scene.engine)
   let voiced = scenes.filter((s) => s.voiced).length
